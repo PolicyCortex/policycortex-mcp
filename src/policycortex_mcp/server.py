@@ -480,7 +480,7 @@ def discovery_metadata() -> dict[str, Any]:
         "title": SERVER_TITLE,
         "version": SERVER_VERSION,
         "description": "Read-only Model Context Protocol server for PolicyCortex POA&M review, SHA3-256 evidence chain verification, and NIST SP 800-53 / 800-171 / CMMC / eMASS compliance workflows.",
-        "endpoint": "https://policycortex.com/mcp",
+        "endpoint": "https://api.policycortex.com/mcp",
         "transport": "streamable-http",
         "websiteUrl": "https://policycortex.com",
         "samplePackageUrl": "https://policycortex.com/sample-package",

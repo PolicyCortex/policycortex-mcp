@@ -8,7 +8,7 @@ Built for compliance leads, security architects, and assessors across organizati
 
 Connect any MCP client (Claude, ChatGPT, Microsoft 365 Copilot, Cursor, VS Code, or Amazon Bedrock Agents) directly to the hosted read-only server with zero local setup:
 
-- **Streamable HTTP URL:** `https://policycortex.com/mcp`
+- **Streamable HTTP URL:** `https://api.policycortex.com/mcp`
 - **Discovery Manifest:** `https://policycortex.com/.well-known/mcp.json`
 - **Public Sample ATO & POA&M Package:** [https://policycortex.com/sample-package](https://policycortex.com/sample-package)
 
@@ -17,7 +17,7 @@ Connect any MCP client (Claude, ChatGPT, Microsoft 365 Copilot, Cursor, VS Code,
   "mcpServers": {
     "policycortex": {
       "type": "streamable-http",
-      "url": "https://policycortex.com/mcp"
+      "url": "https://api.policycortex.com/mcp"
     }
   }
 }
