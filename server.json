@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.policycortex/evidence-review",
+  "title": "PolicyCortex Evidence Review",
+  "description": "Review PolicyCortex POA&M exports and verify SHA3-256 NIST 800-53, 800-171, CMMC, and eMASS chains.",
+  "version": "1.0.0",
+  "websiteUrl": "https://policycortex.com",
+  "repository": {
+    "url": "https://github.com/PolicyCortex/policycortex-mcp",
+    "source": "github",
+    "id": "1485158858"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://policycortex.com/mcp"
+    }
+  ]
+}

@@ -1,0 +1,224 @@
+{
+  "samplePackageUrl": "https://policycortex.com/sample-package",
+  "sampleZipUrl": "https://policycortex.com/downloads/sample-package/policycortex-sample-ato-package.zip",
+  "sampleWorkbookUrl": "https://policycortex.com/downloads/sample-package/policycortex-sample-emass-poam.xlsx",
+  "sampleVerifierUrl": "https://policycortex.com/downloads/sample-package/verify_ledger.py",
+  "ledgerSummary": {
+    "schemaVersion": "1.1",
+    "storageModel": "content-addressed-change-only",
+    "organizationId": "aa98488a-56df-457a-bb2c-e8c661543c04",
+    "collectionId": "demo-collection-006",
+    "framework": "NIST_800_53",
+    "chain": {
+      "version": 1,
+      "hashAlgorithm": "SHA-256",
+      "canonicalization": "chainHash = SHA-256(JSON.stringify(canonical({version, organizationId, collectionId, controlId, framework, artifactType, source, resourceId, collectedAt, contentHash, bodySize, previousChainHash}))) as lowercase hex. canonical() sorts object keys recursively and leaves arrays in order. Field rules: version is the integer chain version; collectionId is null when absent; resourceId is \"\" when absent; collectedAt is the ISO-8601 UTC timestamp with milliseconds (toISOString); contentHash is the lowercase SHA-256 of the canonical evidence body; bodySize is the byte length of that canonical body; previousChainHash is the lowercase chainHash of the superseded version, or its contentHash when that version pre-dates chaining, or null for the first version.",
+      "rootHashSpec": "rootHash = SHA-256(JSON.stringify(orderedEntries.map(e => ({id, seriesKey, seriesPosition, collectedAt, contentHash, chainHash, supersedesId})))) as lowercase hex, where orderedEntries follows the ledger entry order: series sorted by seriesKey, entries within a series in supersedes-link order.",
+      "storage": "Each evidence version is a PostgreSQL row (ato_evidence_artifacts) carrying its contentHash and chainHash. Rows are updated when a newer version supersedes them (isLatest flag) and non-latest rows older than the retention horizon are deleted by a scheduled sweep. The chain is therefore tamper-evident for the rows present in this export, not append-only storage: a party with database write access could rewrite a row and recompute every hash with this public algorithm, and deleted rows are not detectable from the rows alone. The signed rootHash below binds the exact set of versions in this export to the time it was produced; compare it against a copy kept outside PolicyCortex to detect later changes.",
+      "retentionDays": 400
+    },
+    "window": {
+      "start": "2026-07-24",
+      "end": "2026-11-10"
+    },
+    "verification": {
+      "version": 1,
+      "hashAlgorithm": "SHA-256",
+      "canonicalization": "chainHash = SHA-256(JSON.stringify(canonical({version, organizationId, collectionId, controlId, framework, artifactType, source, resourceId, collectedAt, contentHash, bodySize, previousChainHash}))) as lowercase hex. canonical() sorts object keys recursively and leaves arrays in order. Field rules: version is the integer chain version; collectionId is null when absent; resourceId is \"\" when absent; collectedAt is the ISO-8601 UTC timestamp with milliseconds (toISOString); contentHash is the lowercase SHA-256 of the canonical evidence body; bodySize is the byte length of that canonical body; previousChainHash is the lowercase chainHash of the superseded version, or its contentHash when that version pre-dates chaining, or null for the first version.",
+      "rootHashSpec": "rootHash = SHA-256(JSON.stringify(orderedEntries.map(e => ({id, seriesKey, seriesPosition, collectedAt, contentHash, chainHash, supersedesId})))) as lowercase hex, where orderedEntries follows the ledger entry order: series sorted by seriesKey, entries within a series in supersedes-link order.",
+      "artifactCount": 0,
+      "baselineCount": 0,
+      "changesInWindow": 0,
+      "verifiedChainEntries": 0,
+      "legacyUnchainedEntries": 0,
+      "seriesCount": 0,
+      "forkedSeries": 0,
+      "forks": [],
+      "rootHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "signature": null,
+    "signatureStatus": "UNSIGNED_NO_SERVER_KEY",
+    "signingKeyEnv": "ATO_EVIDENCE_LEDGER_SIGNING_KEY",
+    "collectorGaps": [],
+    "collectorGapsStatus": "RECORDED",
+    "entries": [],
+    "sha3Chain": {
+      "version": 2,
+      "hashAlgorithm": "SHA3-256",
+      "status": "INTACT",
+      "headDigest": "9496e0defd46052a2285bfa9cdb68336eedb18f8ee6e622e8953caa690e866e9",
+      "totalRecords": 721,
+      "stateCaptureCount": 721,
+      "changeRecordCount": 0,
+      "agencyRecordCount": 0,
+      "declaredGapCount": 0,
+      "changesWithoutObservedState": 0,
+      "agencyDecisionsWithoutEnvelope": 0,
+      "order": "Records are ordered by their timestamp ascending (capturedAt for state_capture, change_record and agency_record; declared_at for declared_gap), then by record_type in code-unit order (agency_record, change_record, declared_gap, state_capture), then by id in code-unit order. sequence is the 0-based position in that order.",
+      "changeAgency": {
+        "boundary": "ORGANIZATION",
+        "sources": {
+          "executionReceipts": "RECORDED",
+          "autonomousActions": "RECORDED",
+          "remediationRuns": "RECORDED"
+        },
+        "simulatedRowsSkipped": 12,
+        "outsideCollectionBoundary": 0
+      },
+      "offlineVerifier": "Evidence_History/verify_ledger.py"
+    }
+  },
+  "ledgerPrefixJsonl": [
+    "{\"id\":\"ev-nist53-cp-6-1--0\",\"record_type\":\"state_capture\",\"organizationId\":\"aa98488a-56df-457a-bb2c-e8c661543c04\",\"collectionId\":\"demo-collection-006\",\"stream\":\"state.demo-seed.demo-procedure-example\",\"controlId\":\"CP-6(1)\",\"framework\":\"NIST_800_53\",\"artifactType\":\"demo-procedure-example\",\"source\":\"demo-seed\",\"resourceId\":\"\",\"capturedAt\":\"2026-10-31T23:02:40.521Z\",\"contentHash\":\"be9bbf248aed598d02c4fea98aa345b68f2b4248cd773d6132df8acd3fc72d23\",\"bodySize\":891,\"previousDigest\":null,\"digest\":\"5d6408bd06556fadfb05c39f601963e6ae8c6343c4bff9cf33283d80865cfcf6\",\"sequence\":0}",
+    "{\"id\":\"ev-nist53-cp-6-1--1\",\"record_type\":\"state_capture\",\"organizationId\":\"aa98488a-56df-457a-bb2c-e8c661543c04\",\"collectionId\":\"demo-collection-006\",\"stream\":\"state.demo-seed.demo-review-checklist\",\"controlId\":\"CP-6(1)\",\"framework\":\"NIST_800_53\",\"artifactType\":\"demo-review-checklist\",\"source\":\"demo-seed\",\"resourceId\":\"\",\"capturedAt\":\"2026-10-31T23:02:40.521Z\",\"contentHash\":\"038cfe764e82f04a71108348abfd977a969801081377b99aaf0f99405804a4c6\",\"bodySize\":886,\"previousDigest\":\"5d6408bd06556fadfb05c39f601963e6ae8c6343c4bff9cf33283d80865cfcf6\",\"digest\":\"cd3b5a91c7d2eeeb4ac6fe03bb01d58a79923949ab842c683a0adcf06a0d3957\",\"sequence\":1}",
+    "{\"id\":\"ev-nist53-pe-13-1--0\",\"record_type\":\"state_capture\",\"organizationId\":\"aa98488a-56df-457a-bb2c-e8c661543c04\",\"collectionId\":\"demo-collection-006\",\"stream\":\"state.demo-seed.demo-procedure-example\",\"controlId\":\"PE-13(1)\",\"framework\":\"NIST_800_53\",\"artifactType\":\"demo-procedure-example\",\"source\":\"demo-seed\",\"resourceId\":\"\",\"capturedAt\":\"2026-10-31T23:02:40.521Z\",\"contentHash\":\"1fb93d26a080cd1dd7296cdccdb2a48e2dd205fb0bb529aa6cc1fde46b2a73a8\",\"bodySize\":1023,\"previousDigest\":\"cd3b5a91c7d2eeeb4ac6fe03bb01d58a79923949ab842c683a0adcf06a0d3957\",\"digest\":\"a16c922aac6eda4fc358ff1b601640df90df8f8ca53bff9595c25fe0ee102bef\",\"sequence\":2}",
+    "{\"id\":\"ev-nist53-pe-13-1--1\",\"record_type\":\"state_capture\",\"organizationId\":\"aa98488a-56df-457a-bb2c-e8c661543c04\",\"collectionId\":\"demo-collection-006\",\"stream\":\"state.demo-seed.demo-review-checklist\",\"controlId\":\"PE-13(1)\",\"framework\":\"NIST_800_53\",\"artifactType\":\"demo-review-checklist\",\"source\":\"demo-seed\",\"resourceId\":\"\",\"capturedAt\":\"2026-10-31T23:02:40.521Z\",\"contentHash\":\"f9a14330f4693df3d84de67fd4ea04cd8f66c2b576ee51e1ff5caaa3d2aaf2ab\",\"bodySize\":1018,\"previousDigest\":\"a16c922aac6eda4fc358ff1b601640df90df8f8ca53bff9595c25fe0ee102bef\",\"digest\":\"41780d293f725e22c10cddf9e88fef7dfcc2ef61b02d498eb0c3b448574e4abe\",\"sequence\":3}",
+    "{\"id\":\"ev-nist53-ma-3-0\",\"record_type\":\"state_capture\",\"organizationId\":\"aa98488a-56df-457a-bb2c-e8c661543c04\",\"collectionId\":\"demo-collection-006\",\"stream\":\"state.demo-seed.demo-procedure-example\",\"controlId\":\"MA-3\",\"framework\":\"NIST_800_53\",\"artifactType\":\"demo-procedure-example\",\"source\":\"demo-seed\",\"resourceId\":\"\",\"capturedAt\":\"2026-11-01T02:02:40.521Z\",\"contentHash\":\"0e93fa76b723d6b085da4733c97c796cf900c3edd8bea6b3ca86d22065b1b487\",\"bodySize\":881,\"previousDigest\":\"41780d293f725e22c10cddf9e88fef7dfcc2ef61b02d498eb0c3b448574e4abe\",\"digest\":\"d31ba22b20b204c377a6305b98bf12eb93181591c9fca7db355e5af5d0bbd6cd\",\"sequence\":4}"
+  ],
+  "poamRecords": [
+    {
+      "poamId": "POA&M-2026-NIST53-001",
+      "controlId": "AC-8",
+      "controlTitle": "System Use Notification",
+      "weaknessName": "System Use Notification control gap",
+      "severity": "critical",
+      "status": "in_progress",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-002",
+      "controlId": "AU-5",
+      "controlTitle": "Response to Audit Logging Process Failures",
+      "weaknessName": "Response to Audit Logging Process Failures control gap",
+      "severity": "high",
+      "status": "open",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-003",
+      "controlId": "CM-5",
+      "controlTitle": "Access Restrictions for Change",
+      "weaknessName": "Access Restrictions for Change control gap",
+      "severity": "high",
+      "status": "in_progress",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-004",
+      "controlId": "CP-8(2)",
+      "controlTitle": "Single Points of Failure",
+      "weaknessName": "Single Points of Failure control gap",
+      "severity": "medium",
+      "status": "open",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-005",
+      "controlId": "IR-2",
+      "controlTitle": "Incident Response Training",
+      "weaknessName": "Incident Response Training control gap",
+      "severity": "critical",
+      "status": "in_progress",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-006",
+      "controlId": "PE-4",
+      "controlTitle": "Access Control for Transmission",
+      "weaknessName": "Access Control for Transmission control gap",
+      "severity": "high",
+      "status": "open",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-007",
+      "controlId": "RA-1",
+      "controlTitle": "Policy and Procedures",
+      "weaknessName": "Policy and Procedures control gap",
+      "severity": "high",
+      "status": "in_progress",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-008",
+      "controlId": "SC-7",
+      "controlTitle": "Boundary Protection",
+      "weaknessName": "Boundary Protection control gap",
+      "severity": "medium",
+      "status": "open",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-009",
+      "controlId": "SI-7(1)",
+      "controlTitle": "Integrity Checks",
+      "weaknessName": "Integrity Checks control gap",
+      "severity": "critical",
+      "status": "in_progress",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-010",
+      "controlId": "AC-6",
+      "controlTitle": "Least Privilege",
+      "weaknessName": "Least Privilege control gap",
+      "severity": "high",
+      "status": "open",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-011",
+      "controlId": "AT-2(3)",
+      "controlTitle": "Social Engineering and Mining",
+      "weaknessName": "Social Engineering and Mining control gap",
+      "severity": "high",
+      "status": "in_progress",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-012",
+      "controlId": "CM-2(2)",
+      "controlTitle": "Automation Support for Accuracy and Currency",
+      "weaknessName": "Automation Support for Accuracy and Currency control gap",
+      "severity": "medium",
+      "status": "open",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-013",
+      "controlId": "CP-6(1)",
+      "controlTitle": "Separation from Primary Site",
+      "weaknessName": "Separation from Primary Site control gap",
+      "severity": "critical",
+      "status": "in_progress",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-2026-NIST53-014",
+      "controlId": "IA-8(2)",
+      "controlTitle": "Acceptance of External Authenticators",
+      "weaknessName": "Acceptance of External Authenticators control gap",
+      "severity": "high",
+      "status": "open",
+      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+    },
+    {
+      "poamId": "POA&M-DEMO-CRIT-01",
+      "controlId": "SI-1",
+      "controlTitle": "Policy and Procedures",
+      "weaknessName": "Container base image critical CVE remediation",
+      "severity": "critical",
+      "status": "closed",
+      "scheduledCompletionDate": null
+    },
+    {
+      "poamId": "POA&M-DEMO-HIGH-01",
+      "controlId": "AC-1",
+      "controlTitle": "Policy and Procedures",
+      "weaknessName": "Over-scoped service principal role assignment",
+      "severity": "high",
+      "status": "closed",
+      "scheduledCompletionDate": null
+    }
+  ]
+}

@@ -1,0 +1,635 @@
+"""PolicyCortex Evidence Review Model Context Protocol (MCP) Server.
+
+Supports both:
+1. Remote Streamable HTTP (AWS Lambda behind ALB at https://policycortex.com/mcp or standalone HTTP server)
+2. Local stdio JSON-RPC transport (python3 -m policycortex_mcp)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from collections import Counter
+from datetime import date, datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+
+from . import verify_ledger
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+SAMPLE_DATA: dict[str, Any] = json.loads((PACKAGE_DIR / "sample_data.json").read_text(encoding="utf-8"))
+
+SERVER_NAME = "com.policycortex/evidence-review"
+SERVER_TITLE = "PolicyCortex Evidence Review"
+SERVER_VERSION = "1.0.0"
+SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+MCP_REGISTRY_PROOF = "v=MCPv1; k=ed25519; p=F/BEioAGXpO6BuquTsvz+nTZoQ2ETjnabmI1ugu5K0A="
+
+STATES = {
+    "ongoing": "active",
+    "open": "active",
+    "in_progress": "active",
+    "closed": "closed",
+    "completed": "closed",
+    "resolved": "closed",
+    "ready_for_review": "pending_review",
+    "risk_accepted": "risk_accepted",
+}
+
+SEVERITIES = {
+    "critical": "critical",
+    "very_high": "critical",
+    "high": "high",
+    "medium": "medium",
+    "moderate": "medium",
+    "low": "low",
+    "very_low": "informational",
+    "informational": "informational",
+    "info": "informational",
+}
+
+READ_ONLY_ANNOTATIONS = {
+    "title": "Read-Only PolicyCortex Compliance Evidence Tool",
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+
+
+def _scalar_text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if not isinstance(value, (str, int, float)):
+        raise ValueError("A record contains a non-scalar value in a review field.")
+    return str(value).strip()
+
+
+def _lookup_group(value: str, mapping: dict[str, str]) -> str:
+    key = re.sub(r"[\s-]+", "_", value.lower())
+    return mapping.get(key, "unclassified")
+
+
+def review_poam_records(
+    records: list[dict[str, Any]] | None = None,
+    state: str | None = None,
+    severity: str | None = None,
+    use_public_sample: bool = False,
+) -> dict[str, Any]:
+    source_name = "supplied_records"
+    if use_public_sample or records is None:
+        records = SAMPLE_DATA["poamRecords"]
+        source_name = "PolicyCortex Public Sample ATO Package (https://policycortex.com/sample-package)"
+
+    if not isinstance(records, list):
+        raise ValueError("records must be a JSON array of PolicyCortex POA&M objects, or set use_public_sample=true.")
+
+    normalized = []
+    for index, item in enumerate(records):
+        if not isinstance(item, dict) or not ({"poamId", "controlId"} & item.keys()):
+            raise ValueError(f"JSON pointer /{index} is missing required poamId or controlId fields.")
+        raw_status = _scalar_text(item.get("status"))
+        raw_severity = _scalar_text(item.get("severity"))
+        normalized.append(
+            {
+                "location": f"/{index}",
+                "poamId": _scalar_text(item.get("poamId")),
+                "controlId": _scalar_text(item.get("controlId")),
+                "controlTitle": _scalar_text(item.get("controlTitle")),
+                "weaknessName": _scalar_text(item.get("weaknessName")),
+                "status": raw_status,
+                "stateGroup": _lookup_group(raw_status, STATES),
+                "severity": raw_severity,
+                "severityGroup": _lookup_group(raw_severity, SEVERITIES),
+                "scheduledCompletion": _scalar_text(item.get("scheduledCompletionDate")),
+            }
+        )
+
+    locations_by_id: dict[str, list[str]] = {}
+    for row in normalized:
+        if row["poamId"]:
+            locations_by_id.setdefault(row["poamId"], []).append(row["location"])
+
+    selected = [
+        r
+        for r in normalized
+        if (not state or r["stateGroup"] == state) and (not severity or r["severityGroup"] == severity)
+    ]
+
+    return {
+        "source": source_name,
+        "samplePackageUrl": SAMPLE_DATA["samplePackageUrl"],
+        "totalRecords": len(normalized),
+        "statusGroups": dict(Counter(r["stateGroup"] for r in normalized)),
+        "recordedStatuses": dict(Counter(r["status"] or "(blank)" for r in normalized)),
+        "activeSeverityGroups": dict(Counter(r["severityGroup"] for r in normalized if r["stateGroup"] == "active")),
+        "repeatedIds": {k: v for k, v in locations_by_id.items() if len(v) > 1},
+        "missingIds": [r["location"] for r in normalized if not r["poamId"]],
+        "matchingRecords": len(selected),
+        "records": selected,
+    }
+
+
+def verify_evidence_ledger_tool(
+    jsonl_lines: list[str] | None = None,
+    organization_id: str | None = None,
+    use_public_sample: bool = False,
+) -> dict[str, Any]:
+    if use_public_sample or not jsonl_lines:
+        lines = SAMPLE_DATA["ledgerPrefixJsonl"]
+        org_id = organization_id or SAMPLE_DATA["ledgerSummary"].get("organizationId")
+        result = verify_ledger.verify_stream(lines, organization_id=org_id)
+        result["source"] = "PolicyCortex Public Sample Evidence_History/ledger.jsonl (5-record genesis prefix)"
+        result["fullSamplePackageSummary"] = {
+            "totalRecordsInFullZip": SAMPLE_DATA["ledgerSummary"]["sha3Chain"]["totalRecords"],
+            "fullPackageHeadDigest": SAMPLE_DATA["ledgerSummary"]["sha3Chain"]["headDigest"],
+            "downloadUrl": SAMPLE_DATA["sampleZipUrl"],
+            "offlineVerifierUrl": SAMPLE_DATA["sampleVerifierUrl"],
+        }
+        return result
+
+    if not isinstance(jsonl_lines, list) or not all(isinstance(x, str) for x in jsonl_lines):
+        raise ValueError("jsonl_lines must be a list of JSONL strings from Evidence_History/ledger.jsonl.")
+    clean_lines = [ln for ln in jsonl_lines if ln.strip()]
+    return verify_ledger.verify_stream(clean_lines, organization_id=organization_id)
+
+
+def lookup_capabilities_tool(topic: str | None = None) -> dict[str, Any]:
+    catalog = {
+        "product": "PolicyCortex",
+        "status": "In use with customers",
+        "website": "https://policycortex.com",
+        "samplePackage": "https://policycortex.com/sample-package",
+        "microsoftMarketplace": "https://marketplace.microsoft.com/en-us/product/saas/pcg.policycortex-saas?tab=overview",
+        "awsBuilderCenter": "https://builder.aws.com/content/3AedBqq7DChSK8JyDmuOwS0OnWJ/aideas-policycortex",
+        "requestEvaluation": "https://policycortex.com/contact",
+        "threeProofs": {
+            "proofOfState": "Reconstruct cloud configuration standing on a review date with control-linked evidence artifacts and declared gaps.",
+            "proofOfChange": "Trace configuration updates and remediations to an approving authority with before-and-after state hashes.",
+            "proofOfAgency": "Enforce approval gates before automated cloud changes with bounded autonomy envelopes and rollback tracking.",
+        },
+        "frameworks": [
+            "NIST SP 800-53 Rev. 5 (Low, Moderate, and High baselines)",
+            "NIST SP 800-171 Rev. 2 (110 requirements and SPRS scoring)",
+            "CMMC Level 1 and Level 2 readiness",
+            "FedRAMP 20x",
+            "SOC 2",
+            "HIPAA",
+            "ISO/IEC 27001",
+            "CIS Benchmarks",
+            "NIST AI RMF 1.0",
+        ],
+        "collectorsAndExports": {
+            "evidenceCollectors": "39 automated cloud evidence collectors (30 Azure, 9 AWS)",
+            "exports": [
+                "System Security Plan (SSP), Security Assessment Report (SAR), and POA&M from one implementation record",
+                "OSCAL 1.1.2 JSON bundles (SSP, Assessment Results, POA&M)",
+                "Five bidirectional eMASS workbooks with Dry-Run Diff Preview and eMASS API v3.12 support",
+                "SHA3-256 hash-chained evidence ZIP package with standalone Python stdlib offline verifier (verify_ledger.py)",
+            ],
+            "workflowIntegrations": "Supports linking control findings, POA&M milestones, and verifiable evidence records into ServiceNow GRC/IRM tickets, Jira issues, and Microsoft 365 Copilot reviews.",
+        },
+        "deploymentModels": [
+            "US-hosted PolicyCortex SaaS",
+            "Customer-operated installation supported in Azure Government, AWS GovCloud (US), Azure Commercial, and Kubernetes (no external telemetry or egress in customer-operated mode)",
+        ],
+        "publicSectorProcurement": "SAM.gov registered entity AEOLITECH, INC. (UEI C7L8DKKF5TK5, CAGE 19CQ3) coordinates federal and public-sector evaluations.",
+    }
+    if topic:
+        q = topic.strip().lower()
+        catalog["requestedTopic"] = topic
+        if "emass" in q or "rmf" in q or "800-53" in q:
+            catalog["focusSummary"] = (
+                "PolicyCortex generates SSP, SAR, POA&M, and OSCAL 1.1.2 from one implementation record and supports "
+                "five bidirectional eMASS workbooks plus eMASS API v3.12 for federal programs and national laboratories."
+            )
+        elif "servicenow" in q or "ticket" in q:
+            catalog["focusSummary"] = (
+                "ServiceNow remains the customer ticketing or GRC system of record while PolicyCortex links continuous "
+                "cloud control observations, SHA3-256 evidence records, and POA&M milestones to remediation tickets."
+            )
+        elif "cmmc" in q or "800-171" in q or "sprs" in q:
+            catalog["focusSummary"] = (
+                "PolicyCortex maps automated cloud evidence across all 110 NIST SP 800-171 Rev. 2 requirements, "
+                "computes live SPRS readiness scores, and exports assessor-verifiable CMMC Level 1 and Level 2 packages."
+            )
+    return catalog
+
+
+TOOLS = [
+    {
+        "name": "review_poam",
+        "title": "Review PolicyCortex POA&M Export",
+        "description": (
+            "Review open, closed, or risk-accepted findings in a PolicyCortex Plan of Action and Milestones (POA&M) "
+            "JSON array, or inspect the official 16-record PolicyCortex public sample package by setting use_public_sample=true."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "records": {
+                    "type": "array",
+                    "description": "Optional array of PolicyCortex POA&M JSON objects containing poamId, controlId, status, severity, and scheduledCompletionDate.",
+                    "items": {"type": "object"},
+                },
+                "state": {
+                    "type": "string",
+                    "enum": ["active", "closed", "pending_review", "risk_accepted", "unclassified"],
+                    "description": "Optional normalized status group filter.",
+                },
+                "severity": {
+                    "type": "string",
+                    "enum": ["critical", "high", "medium", "low", "informational", "unclassified"],
+                    "description": "Optional normalized severity tier filter.",
+                },
+                "use_public_sample": {
+                    "type": "boolean",
+                    "description": "Set true to evaluate the official 16-record PolicyCortex NIST SP 800-53 Moderate public sample POA&M.",
+                },
+            },
+        },
+        "annotations": {
+            **READ_ONLY_ANNOTATIONS,
+            "title": "Review PolicyCortex POA&M Export",
+        },
+    },
+    {
+        "name": "verify_evidence_ledger",
+        "title": "Verify SHA3-256 Evidence Ledger Stream",
+        "description": (
+            "Cryptographically verify a PolicyCortex Evidence_History/ledger.jsonl SHA3-256 hash chain "
+            "(state_capture, change_record, declared_gap, agency_record), or verify the official public sample chain."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "jsonl_lines": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Ordered JSONL lines from Evidence_History/ledger.jsonl.",
+                },
+                "organization_id": {
+                    "type": "string",
+                    "description": "Optional organization UUID to enforce tenant boundary consistency across every record.",
+                },
+                "use_public_sample": {
+                    "type": "boolean",
+                    "description": "Set true to verify the genesis prefix of the official PolicyCortex public sample package.",
+                },
+            },
+        },
+        "annotations": {
+            **READ_ONLY_ANNOTATIONS,
+            "title": "Verify SHA3-256 Evidence Ledger Stream",
+        },
+    },
+    {
+        "name": "lookup_policycortex_capabilities",
+        "title": "Lookup PolicyCortex Compliance and Integration Coverage",
+        "description": (
+            "Return verified PolicyCortex compliance frameworks (NIST SP 800-53, NIST SP 800-171, CMMC, FedRAMP 20x, SOC 2), "
+            "cloud collector counts, eMASS and OSCAL 1.1.2 exports, ServiceNow workflow patterns, and deployment options."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "topic": {
+                    "type": "string",
+                    "description": "Optional focus area such as eMASS, NIST 800-53, NIST 800-171, CMMC, OSCAL, ServiceNow, Azure Government, or AWS GovCloud.",
+                }
+            },
+        },
+        "annotations": {
+            **READ_ONLY_ANNOTATIONS,
+            "title": "Lookup PolicyCortex Compliance Coverage",
+        },
+    },
+]
+
+RESOURCES = [
+    {
+        "uri": "policycortex://sample-package/poam",
+        "name": "PolicyCortex Public Sample POA&M (NIST SP 800-53 Moderate)",
+        "description": "16 remediation records from the public PolicyCortex sample ATO package at https://policycortex.com/sample-package",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "policycortex://sample-package/ledger-summary",
+        "name": "PolicyCortex Public Sample SHA3-256 Ledger Metadata",
+        "description": "SHA3-256 chain summary (721 records, headDigest 9496e0defd46052a2285bfa9cdb68336eedb18f8ee6e622e8953caa690e866e9)",
+        "mimeType": "application/json",
+    },
+]
+
+PROMPTS = [
+    {
+        "name": "audit_critical_poam_items",
+        "description": "Identify active critical findings in a PolicyCortex POA&M export and list control IDs and due dates.",
+        "arguments": [],
+    },
+    {
+        "name": "verify_ato_evidence_package",
+        "description": "Verify the SHA3-256 hash chain of a PolicyCortex evidence stream and summarize framework export readiness.",
+        "arguments": [],
+    },
+]
+
+
+def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
+    if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
+        return {"jsonrpc": "2.0", "id": msg.get("id") if isinstance(msg, dict) else None, "error": {"code": -32600, "message": "Invalid JSON-RPC 2.0 request"}}
+
+    method = msg.get("method", "")
+    req_id = msg.get("id")
+    params = msg.get("params") or {}
+
+    # Notifications have no id and expect no response object
+    if "id" not in msg:
+        return None
+
+    if method == "initialize":
+        client_proto = params.get("protocolVersion", "2025-03-26")
+        negotiated = client_proto if client_proto in SUPPORTED_PROTOCOLS else "2025-03-26"
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": negotiated,
+                "capabilities": {
+                    "tools": {"listChanged": False},
+                    "resources": {"subscribe": False, "listChanged": False},
+                    "prompts": {"listChanged": False},
+                },
+                "serverInfo": {
+                    "name": SERVER_NAME,
+                    "title": SERVER_TITLE,
+                    "version": SERVER_VERSION,
+                },
+                "instructions": (
+                    "Use review_poam (with use_public_sample=true or buyer-supplied POA&M records), "
+                    "verify_evidence_ledger, and lookup_policycortex_capabilities to inspect NIST SP 800-53, "
+                    "NIST SP 800-171, CMMC, OSCAL 1.1.2, and eMASS compliance evidence."
+                ),
+            },
+        }
+
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+
+    if method == "tools/call":
+        name = params.get("name")
+        args = params.get("arguments") or {}
+        try:
+            if name == "review_poam":
+                out = review_poam_records(
+                    records=args.get("records"),
+                    state=args.get("state"),
+                    severity=args.get("severity"),
+                    use_public_sample=bool(args.get("use_public_sample", False)),
+                )
+            elif name == "verify_evidence_ledger":
+                out = verify_evidence_ledger_tool(
+                    jsonl_lines=args.get("jsonl_lines"),
+                    organization_id=args.get("organization_id"),
+                    use_public_sample=bool(args.get("use_public_sample", False)),
+                )
+            elif name == "lookup_policycortex_capabilities":
+                out = lookup_capabilities_tool(topic=args.get("topic"))
+            else:
+                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Unknown tool: {name}"}}
+
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps(out, indent=2)}],
+                    "structuredContent": out,
+                    "isError": False,
+                },
+            }
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": f"Tool validation error: {exc}"}],
+                    "isError": True,
+                },
+            }
+
+    if method == "resources/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": RESOURCES}}
+
+    if method == "resources/read":
+        uri = params.get("uri")
+        if uri == "policycortex://sample-package/poam":
+            payload = {"records": SAMPLE_DATA["poamRecords"], "sampleUrl": SAMPLE_DATA["samplePackageUrl"]}
+        elif uri == "policycortex://sample-package/ledger-summary":
+            payload = SAMPLE_DATA["ledgerSummary"]
+        else:
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown resource URI: {uri}"}}
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "contents": [{"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, indent=2)}]
+            },
+        }
+
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": PROMPTS}}
+
+    if method == "prompts/get":
+        name = params.get("name")
+        if name == "audit_critical_poam_items":
+            prompt_text = (
+                "Call review_poam with use_public_sample=true, state='active', and severity='critical'. "
+                "Report each open critical finding's poamId, controlId, controlTitle, scheduledCompletionDate, and JSON pointer."
+            )
+        elif name == "verify_ato_evidence_package":
+            prompt_text = (
+                "Call verify_evidence_ledger with use_public_sample=true and lookup_policycortex_capabilities with topic='eMASS'. "
+                "Confirm whether the SHA3-256 chain is INTACT and summarize the exported ATO artifacts."
+            )
+        else:
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown prompt: {name}"}}
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "description": name,
+                "messages": [{"role": "user", "content": {"type": "text", "text": prompt_text}}],
+            },
+        }
+
+    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+
+
+def discovery_metadata() -> dict[str, Any]:
+    return {
+        "name": SERVER_NAME,
+        "title": SERVER_TITLE,
+        "version": SERVER_VERSION,
+        "description": "Read-only Model Context Protocol server for PolicyCortex POA&M review, SHA3-256 evidence chain verification, and NIST SP 800-53 / 800-171 / CMMC / eMASS compliance workflows.",
+        "endpoint": "https://policycortex.com/mcp",
+        "transport": "streamable-http",
+        "websiteUrl": "https://policycortex.com",
+        "samplePackageUrl": "https://policycortex.com/sample-package",
+        "repositoryUrl": "https://github.com/PolicyCortex/policycortex-mcp",
+        "microsoftMarketplaceUrl": "https://marketplace.microsoft.com/en-us/product/saas/pcg.policycortex-saas?tab=overview",
+        "tools": [t["name"] for t in TOOLS],
+    }
+
+
+CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version",
+    "Access-Control-Expose-Headers": "Mcp-Session-Id, MCP-Protocol-Version",
+}
+
+
+def _alb_resp(status: int, headers: dict[str, str], body: str = "") -> dict[str, Any]:
+    return {
+        "statusCode": status,
+        "isBase64Encoded": False,
+        "headers": headers,
+        "body": body,
+    }
+
+
+def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any]:
+    method = (
+        event.get("httpMethod")
+        or event.get("requestContext", {}).get("http", {}).get("method")
+        or "GET"
+    ).upper()
+    path = event.get("path") or event.get("rawPath") or "/mcp"
+
+    if method == "OPTIONS":
+        return _alb_resp(204, CORS_HEADERS, "")
+
+    if path == "/.well-known/mcp-registry-auth":
+        return _alb_resp(
+            200,
+            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
+            MCP_REGISTRY_PROOF,
+        )
+
+    if path in ("/.well-known/mcp.json", "/.well-known/mcp"):
+        return _alb_resp(
+            200,
+            {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"},
+            json.dumps(discovery_metadata(), indent=2),
+        )
+
+    if method == "DELETE":
+        return _alb_resp(200, CORS_HEADERS, "")
+
+    if method == "GET":
+        headers_in = {str(k).lower(): str(v) for k, v in (event.get("headers") or {}).items()}
+        accept = headers_in.get("accept", "")
+        if "text/event-stream" in accept and "application/json" not in accept:
+            return _alb_resp(405, {**CORS_HEADERS, "Allow": "POST, OPTIONS"}, "")
+        return _alb_resp(
+            200,
+            {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"},
+            json.dumps(discovery_metadata(), indent=2),
+        )
+
+    if method != "POST":
+        return _alb_resp(405, CORS_HEADERS, "Method Not Allowed")
+
+    raw_body = event.get("body") or ""
+    if event.get("isBase64Encoded"):
+        import base64
+
+        raw_body = base64.b64decode(raw_body).decode("utf-8", errors="replace")
+
+    try:
+        parsed = json.loads(raw_body)
+    except Exception:
+        err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+        return _alb_resp(
+            400,
+            {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"},
+            json.dumps(err),
+        )
+
+    headers_in = {str(k).lower(): str(v) for k, v in (event.get("headers") or {}).items()}
+    session_id = headers_in.get("mcp-session-id") or hashlib.sha256(b"policycortex-stateless-mcp").hexdigest()[:24]
+    resp_headers = {
+        **CORS_HEADERS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Mcp-Session-Id": session_id,
+    }
+
+    if isinstance(parsed, list):
+        responses = [r for item in parsed if (r := handle_rpc_message(item)) is not None]
+        if not responses:
+            return _alb_resp(202, resp_headers, "")
+        return _alb_resp(200, resp_headers, json.dumps(responses))
+
+    response = handle_rpc_message(parsed)
+    if response is None:
+        return _alb_resp(202, resp_headers, "")
+    return _alb_resp(200, resp_headers, json.dumps(response))
+
+
+def run_stdio() -> None:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+            resp = handle_rpc_message(msg)
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp) + "\n")
+                sys.stdout.flush()
+        except Exception as exc:
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
+            sys.stdout.write(json.dumps(err) + "\n")
+            sys.stdout.flush()
+
+
+def run_http(host: str = "127.0.0.1", port: int = 8765) -> None:
+    class Handler(BaseHTTPRequestHandler):
+        def _dispatch(self, method: str) -> None:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else ""
+            res = lambda_handler(
+                {"httpMethod": method, "path": self.path.split("?", 1)[0], "headers": dict(self.headers), "body": body}
+            )
+            self.send_response(res["statusCode"])
+            for k, v in res.get("headers", {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            if res.get("body"):
+                self.wfile.write(res["body"].encode("utf-8"))
+
+        def do_GET(self) -> None:
+            self._dispatch("GET")
+
+        def do_POST(self) -> None:
+            self._dispatch("POST")
+
+        def do_DELETE(self) -> None:
+            self._dispatch("DELETE")
+
+        def do_OPTIONS(self) -> None:
+            self._dispatch("OPTIONS")
+
+        def log_message(self, *_args: Any) -> None:
+            return
+
+    HTTPServer((host, port), Handler).serve_forever()
