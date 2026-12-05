@@ -1,8 +1,18 @@
 # PolicyCortex Evidence Review MCP Server
 
+[![PolicyCortex Evidence Review MCP server](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp/badges/score.svg)](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp)
+[![PolicyCortex Evidence Review MCP connector](https://glama.ai/mcp/connectors/com.policycortex/evidence-review/badges/score.svg)](https://glama.ai/mcp/connectors/com.policycortex/evidence-review)
+
 Official read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for [PolicyCortex](https://policycortex.com), the cloud governance, Continuous ATO, Enterprise GRC, FinOps, and AI governance platform.
 
 Built for compliance leads, security architects, and assessors across organizations that handle CUI, federal programs, national laboratories, healthcare organizations, and regulated enterprises.
+
+## Try Online on Glama MCP Directory
+
+PolicyCortex Evidence Review is indexed in the [Glama MCP Server Directory](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp) and as a remote [Glama MCP Connector](https://glama.ai/mcp/connectors/com.policycortex/evidence-review). Before installing locally, you can:
+
+- Browse the server's read-only compliance tools, schema annotations, and quality score on [Glama](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp)
+- Test `review_poam`, `verify_evidence_ledger`, and `lookup_policycortex_capabilities` interactively online using [MCP Inspector](https://glama.ai/mcp/inspector)
 
 ## Live Remote MCP Endpoint (Streamable HTTP)
 
