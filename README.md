@@ -57,13 +57,23 @@ All tools carry strict MCP safety annotations (`readOnlyHint: true`, `destructiv
 - *"Verify the SHA3-256 evidence ledger stream on the PolicyCortex public sample package and confirm the head digest."*
 - *"How does PolicyCortex synchronize NIST SP 800-53 evidence and POA&M items with eMASS and ServiceNow remediation tickets?"*
 
-## Platform & Procurement Links
+## Platform, Video Walkthroughs & Official Profiles
 
 - **PolicyCortex Website:** [https://policycortex.com](https://policycortex.com)
-- **Public Sample ATO & eMASS Package:** [https://policycortex.com/sample-package](https://policycortex.com/sample-package)
+- **Live 6-Minute Platform Walkthrough:** [https://policycortex.com/walkthrough](https://policycortex.com/walkthrough) ([Watch on YouTube](https://youtu.be/h6pC7cH_yDc))
+- **54-Second Product Tour (YouTube):** [https://youtu.be/6spGjEzESSc](https://youtu.be/6spGjEzESSc)
+- **Founder Introduction 4K (YouTube):** [https://youtu.be/x2MuMtHN3XY](https://youtu.be/x2MuMtHN3XY)
+- **Public Sample ATO & SHA3-256 Package:** [https://policycortex.com/sample-package](https://policycortex.com/sample-package)
+- **CSA STAR Level 1 CAIQ v4.1 (283 Controls):** [https://policycortex.com/downloads/policycortex-csa-caiq-v4.1.xlsx](https://policycortex.com/downloads/policycortex-csa-caiq-v4.1.xlsx)
 - **Federal & RMF Overview:** [https://policycortex.com/federal](https://policycortex.com/federal)
-- **NIST SP 800-171 & CMMC Overview:** [https://policycortex.com/cmmc](https://policycortex.com/cmmc)
-- **Microsoft Marketplace Listing:** [PolicyCortex on Microsoft Marketplace](https://marketplace.microsoft.com/en-us/product/saas/pcg.policycortex-saas?tab=overview)
+- **NIST SP 800-171 & CMMC Overview:** [https://policycortex.com/solutions/cmmc-compliance](https://policycortex.com/solutions/cmmc-compliance)
+- **Microsoft Commercial Marketplace (Transactable SaaS):** [PolicyCortex on Microsoft Marketplace](https://marketplace.microsoft.com/en-us/product/saas/pcg.policycortex-saas?tab=overview)
+- **AWS Marketplace Seller Profile:** [PolicyCortex on AWS Marketplace](https://aws.amazon.com/marketplace/seller-profile?id=seller-zyth5mdpghve4)
+- **LinkedIn (PolicyCortex):** [https://www.linkedin.com/company/policy-cortex/](https://www.linkedin.com/company/policy-cortex/)
+- **YouTube (@PolicyCortex):** [https://www.youtube.com/@PolicyCortex](https://www.youtube.com/@PolicyCortex)
+- **GitHub Organization:** [https://github.com/PolicyCortex](https://github.com/PolicyCortex)
+- **Crunchbase Profile:** [https://www.crunchbase.com/organization/policycortex](https://www.crunchbase.com/organization/policycortex)
+- **Product Hunt:** [https://www.producthunt.com/products/policycortex](https://www.producthunt.com/products/policycortex)
 - **AWS Builder Center Write-Up:** [PolicyCortex on AWS Builder Center](https://builder.aws.com/content/3AedBqq7DChSK8JyDmuOwS0OnWJ/aideas-policycortex)
 - **G2 Product Profile:** [PolicyCortex on G2](https://www.g2.com/products/policycortex/reviews)
 - **Request an Evaluation:** [https://policycortex.com/contact](https://policycortex.com/contact)
