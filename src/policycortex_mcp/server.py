@@ -532,6 +532,22 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
             "mcptry-verify=g611eEIN76RA9ty11r-STuVw3xxwF3R3\n",
         )
 
+    if path == "/.well-known/security.txt":
+        sec_txt = (
+            "Contact: mailto:security@policycortex.com\n"
+            "Contact: https://policycortex.com/contact\n"
+            "Policy: https://policycortex.com/disclosure\n"
+            "Acknowledgments: https://policycortex.com/security\n"
+            "Preferred-Languages: en\n"
+            "Canonical: https://policycortex.com/.well-known/security.txt\n"
+            "Expires: 2027-12-05T00:00:00.000Z\n"
+        )
+        return _alb_resp(
+            200,
+            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8"},
+            sec_txt,
+        )
+
     if path in ("/.well-known/mcp.json", "/.well-known/mcp"):
         return _alb_resp(
             200,
