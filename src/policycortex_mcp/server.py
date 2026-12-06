@@ -532,6 +532,13 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
             "mcptry-verify=g611eEIN76RA9ty11r-STuVw3xxwF3R3\n",
         )
 
+    if path == "/.well-known/openai-apps-challenge":
+        return _alb_resp(
+            200,
+            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
+            "YHeQfM23dHr3epGsbA1ST04siF6oEiNpi8LJxZDImTk",
+        )
+
     if path == "/.well-known/security.txt":
         sec_txt = (
             "Contact: mailto:security@policycortex.com\n"
