@@ -525,6 +525,13 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
             MCP_REGISTRY_PROOF,
         )
 
+    if path == "/.well-known/mcptry-verify.txt":
+        return _alb_resp(
+            200,
+            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
+            "mcptry-verify=g611eEIN76RA9ty11r-STuVw3xxwF3R3\n",
+        )
+
     if path in ("/.well-known/mcp.json", "/.well-known/mcp"):
         return _alb_resp(
             200,
