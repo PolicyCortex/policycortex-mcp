@@ -2,6 +2,7 @@
 
 [![PolicyCortex Evidence Review MCP server](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp/badges/score.svg)](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp)
 [![PolicyCortex Evidence Review MCP connector](https://glama.ai/mcp/connectors/com.policycortex/evidence-review/badges/score.svg)](https://glama.ai/mcp/connectors/com.policycortex/evidence-review)
+[![mcptry](https://mcptry.com/badge/com.policycortex/evidence-review)](https://mcptry.com/servers/com.policycortex/evidence-review)
 
 Official read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for [PolicyCortex](https://policycortex.com), the cloud governance, Continuous ATO, Enterprise GRC, FinOps, and AI governance platform.
 
