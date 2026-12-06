@@ -47,7 +47,7 @@ class PolicyCortexMcpSecurityAndFunctionalTests(unittest.TestCase):
             proc.stderr.close()
         proc.wait(timeout=5)
         parsed = json.loads(resp_line)
-        self.assertEqual(parsed["result"]["serverInfo"]["version"], "1.0.2")
+        self.assertEqual(parsed["result"]["serverInfo"]["version"], "1.0.3")
         self.assertEqual(proc.returncode, 0)
 
     def test_lsp_content_length_stdio_framing(self) -> None:
@@ -83,8 +83,54 @@ class PolicyCortexMcpSecurityAndFunctionalTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0)
         self.assertIn("ALL 3 MCP TOOLS VERIFIED HEALTHY.", res.stdout)
-        self.assertIn("POA&M-2026-NIST53-001", res.stdout)
+        self.assertIn("POA&M-2026-NIST53-008", res.stdout)
         self.assertIn("INTACT", res.stdout)
+        self.assertIn("725 records", res.stdout)
+
+    def test_public_sample_poam_credibility_and_ledger_three_proofs(self) -> None:
+        poam = server.review_poam_records(use_public_sample=True)
+        self.assertEqual(poam["totalRecords"], 16)
+        self.assertEqual(poam["statusGroups"], {"active": 14, "closed": 2})
+        self.assertEqual(poam["activeSeverityGroups"], {"critical": 1, "high": 7, "medium": 5, "low": 1})
+        self.assertEqual(poam["repeatedIds"], {})
+        self.assertEqual(poam["missingIds"], [])
+        cids = {r["poamId"]: r["controlId"] for r in poam["records"]}
+        self.assertEqual(cids["POA&M-2026-NIST53-006"], "SC-8")
+        self.assertEqual(cids["POA&M-DEMO-CRIT-01"], "SI-2")
+        self.assertEqual(cids["POA&M-DEMO-HIGH-01"], "AC-6")
+        for r in poam["records"]:
+            self.assertNotIn("control gap", r["weaknessName"].lower())
+            self.assertNotIn("2026-12-10", r["scheduledCompletion"])
+            self.assertTrue(r["detectedDate"])
+            self.assertGreaterEqual(r["milestoneCount"], 1)
+            if r["stateGroup"] == "closed":
+                self.assertTrue(r["actualCompletionDate"])
+
+        ledger = server.verify_evidence_ledger_tool(use_public_sample=True)
+        self.assertEqual(ledger["status"], "INTACT")
+        self.assertEqual(ledger["recordCount"], 725)
+        self.assertTrue(ledger["matchesPublishedHeadDigest"])
+        self.assertEqual(
+            ledger["counts"],
+            {"state_capture": 721, "change_record": 2, "declared_gap": 1, "agency_record": 1},
+        )
+        self.assertEqual(
+            set(ledger["proofShowcase"].keys()),
+            {"state_capture", "change_record", "declared_gap", "agency_record"},
+        )
+
+    def test_lookup_capabilities_topic_filter_returns_focused_section_only(self) -> None:
+        full = server.lookup_capabilities_tool()
+        self.assertIn("deploymentModels", full)
+        self.assertIn("publicSectorProcurement", full)
+
+        emass = server.lookup_capabilities_tool(topic="eMASS")
+        self.assertEqual(emass["matchedSections"], ["emassAndFederalRmf"])
+        self.assertIn("emassAndFederalRmf", emass)
+        self.assertIn("focusSummary", emass)
+        self.assertNotIn("deploymentModels", emass)
+        self.assertNotIn("publicSectorProcurement", emass)
+        self.assertNotIn("frameworks", emass)
 
     def test_http_oversized_body_rejected_413_raw_and_base64(self) -> None:
         huge = "x" * (server.MAX_HTTP_BODY_BYTES + 100)

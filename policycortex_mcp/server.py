@@ -8,6 +8,7 @@ Supports:
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import html
 import json
@@ -26,8 +27,22 @@ SAMPLE_DATA: dict[str, Any] = json.loads((PACKAGE_DIR / "sample_data.json").read
 
 SERVER_NAME = "com.policycortex/evidence-review"
 SERVER_TITLE = "PolicyCortex Evidence Review"
-SERVER_VERSION = "1.0.2"
+SERVER_VERSION = "1.0.3"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+SAMPLE_LEDGER_GZ = PACKAGE_DIR / "sample_ledger.jsonl.gz"
+_FULL_SAMPLE_LEDGER_CACHE: list[str] | None = None
+
+
+def _load_full_sample_ledger() -> list[str]:
+    global _FULL_SAMPLE_LEDGER_CACHE
+    if _FULL_SAMPLE_LEDGER_CACHE is None:
+        if SAMPLE_LEDGER_GZ.exists():
+            raw = gzip.decompress(SAMPLE_LEDGER_GZ.read_bytes()).decode("utf-8")
+            _FULL_SAMPLE_LEDGER_CACHE = [ln.strip() for ln in raw.split("\n") if ln.strip()]
+        else:
+            _FULL_SAMPLE_LEDGER_CACHE = list(SAMPLE_DATA.get("ledgerPrefixJsonl") or [])
+    return _FULL_SAMPLE_LEDGER_CACHE
 
 # Defense-in-depth resource & payload caps
 MAX_HTTP_BODY_BYTES = 262_144          # 256 KiB raw JSON body limit
@@ -137,6 +152,8 @@ def review_poam_records(
             raise ValueError(f"JSON pointer /{index} is missing required poamId or controlId fields.")
         raw_status = _scalar_text(item.get("status"))
         raw_severity = _scalar_text(item.get("severity"))
+        raw_milestones = item.get("milestones")
+        milestones = raw_milestones if isinstance(raw_milestones, list) else []
         normalized.append(
             {
                 "location": f"/{index}",
@@ -148,7 +165,11 @@ def review_poam_records(
                 "stateGroup": _lookup_group(raw_status, STATES),
                 "severity": raw_severity,
                 "severityGroup": _lookup_group(raw_severity, SEVERITIES),
+                "detectedDate": _scalar_text(item.get("detectedDate")),
                 "scheduledCompletion": _scalar_text(item.get("scheduledCompletionDate")),
+                "actualCompletionDate": _scalar_text(item.get("actualCompletionDate")),
+                "milestoneCount": len(milestones),
+                "milestones": milestones,
             }
         )
 
@@ -187,13 +208,26 @@ def verify_evidence_ledger_tool(
             raise ValueError("organization_id must be a string of at most 256 characters.")
 
     if use_public_sample or not jsonl_lines:
-        lines = SAMPLE_DATA["ledgerPrefixJsonl"]
+        lines = _load_full_sample_ledger()
         org_id = organization_id or SAMPLE_DATA["ledgerSummary"].get("organizationId")
         result = verify_ledger.verify_stream(lines, organization_id=org_id, max_lines=MAX_LEDGER_LINES)
-        result["source"] = "PolicyCortex Public Sample Evidence_History/ledger.jsonl (5-record genesis prefix)"
+        chain_meta = SAMPLE_DATA["ledgerSummary"]["sha3Chain"]
+        result["verifiedScope"] = "full_public_sample_chain"
+        result["source"] = (
+            f"PolicyCortex Public Sample Evidence_History/ledger.jsonl "
+            f"(full {len(lines)}-record SHA3-256 chain)"
+        )
+        result["matchesPublishedHeadDigest"] = result.get("headDigest") == chain_meta.get("headDigest")
+        result["proofShowcase"] = SAMPLE_DATA.get("proofShowcase", {})
         result["fullSamplePackageSummary"] = {
-            "totalRecordsInFullZip": SAMPLE_DATA["ledgerSummary"]["sha3Chain"]["totalRecords"],
-            "fullPackageHeadDigest": SAMPLE_DATA["ledgerSummary"]["sha3Chain"]["headDigest"],
+            "totalRecordsInFullZip": chain_meta["totalRecords"],
+            "fullPackageHeadDigest": chain_meta["headDigest"],
+            "counts": {
+                "state_capture": chain_meta["stateCaptureCount"],
+                "change_record": chain_meta["changeRecordCount"],
+                "agency_record": chain_meta["agencyRecordCount"],
+                "declared_gap": chain_meta["declaredGapCount"],
+            },
             "downloadUrl": SAMPLE_DATA["sampleZipUrl"],
             "offlineVerifierUrl": SAMPLE_DATA["sampleVerifierUrl"],
         }
@@ -214,6 +248,7 @@ def lookup_capabilities_tool(topic: str | None = None) -> dict[str, Any]:
     if topic is not None:
         if not isinstance(topic, str) or len(topic) > 256:
             raise ValueError("topic must be a string of at most 256 characters.")
+
     catalog: dict[str, Any] = {
         "product": "PolicyCortex",
         "status": "In use with customers",
@@ -221,6 +256,7 @@ def lookup_capabilities_tool(topic: str | None = None) -> dict[str, Any]:
         "samplePackage": "https://policycortex.com/sample-package",
         "microsoftMarketplace": "https://marketplace.microsoft.com/en-us/product/saas/pcg.policycortex-saas?tab=overview",
         "awsMarketplaceSeller": "https://aws.amazon.com/marketplace/seller-profile?id=seller-zyth5mdpghve4",
+        "awsMarketplaceSaasPreview": "https://aws.amazon.com/marketplace/pp?sku=br8u7kbsg96vx0otkugpa3ams",
         "awsBuilderCenter": "https://builder.aws.com/content/3AedBqq7DChSK8JyDmuOwS0OnWJ/aideas-policycortex",
         "requestEvaluation": "https://policycortex.com/contact",
         "threeProofs": {
@@ -256,25 +292,116 @@ def lookup_capabilities_tool(topic: str | None = None) -> dict[str, Any]:
         ],
         "publicSectorProcurement": "SAM.gov registered entity AEOLITECH, INC. (UEI C7L8DKKF5TK5, CAGE 19CQ3) coordinates federal and public-sector evaluations.",
     }
-    if topic:
-        q = topic.strip().lower()
-        catalog["requestedTopic"] = topic
-        if "emass" in q or "rmf" in q or "800-53" in q:
-            catalog["focusSummary"] = (
-                "PolicyCortex generates SSP, SAR, POA&M, and OSCAL 1.1.2 from one implementation record and supports "
-                "five bidirectional eMASS workbooks plus eMASS API v3.12 for federal programs and national laboratories."
-            )
-        elif "servicenow" in q or "ticket" in q:
-            catalog["focusSummary"] = (
-                "ServiceNow remains the customer ticketing or GRC system of record while PolicyCortex links continuous "
-                "cloud control observations, SHA3-256 evidence records, and POA&M milestones to remediation tickets."
-            )
-        elif "cmmc" in q or "800-171" in q or "sprs" in q:
-            catalog["focusSummary"] = (
-                "PolicyCortex maps automated cloud evidence across all 110 NIST SP 800-171 Rev. 2 requirements, "
-                "computes live SPRS readiness scores, and exports assessor-verifiable CMMC Level 1 and Level 2 packages."
-            )
-    return catalog
+
+    if not topic or not topic.strip():
+        return catalog
+
+    q = topic.strip().lower()
+    available_topics = [
+        "eMASS / RMF / NIST 800-53 / OSCAL",
+        "CMMC / NIST 800-171 / SPRS",
+        "Proof of State / Proof of Change / Proof of Agency / Ledger",
+        "ServiceNow / Jira / Copilot / Integrations",
+        "Collectors / AWS / Azure / Deployment",
+        "Frameworks / FedRAMP / SOC 2 / CSA CAIQ",
+        "Marketplace / Procurement",
+    ]
+    focused: dict[str, Any] = {
+        "product": catalog["product"],
+        "requestedTopic": topic.strip(),
+        "matchedSections": [],
+    }
+    summaries: list[str] = []
+
+    if any(k in q for k in ("emass", "rmf", "800-53", "oscal", "ato", "ssp", "sar", "poam", "poa&m")):
+        focused["matchedSections"].append("emassAndFederalRmf")
+        summaries.append(
+            "PolicyCortex generates SSP, SAR, POA&M, and OSCAL 1.1.2 from one implementation record and supports "
+            "five bidirectional eMASS workbooks with Dry-Run Diff Preview plus eMASS API v3.12."
+        )
+        focused["emassAndFederalRmf"] = {
+            "baselineCoverage": "NIST SP 800-53 Rev. 5 (Low, Moderate, and High baselines)",
+            "exports": catalog["collectorsAndExports"]["exports"],
+            "samplePackage": catalog["samplePackage"],
+            "sampleEmassWorkbook": SAMPLE_DATA["sampleWorkbookUrl"],
+        }
+
+    if any(k in q for k in ("cmmc", "800-171", "sprs", "cui", "dfars")):
+        focused["matchedSections"].append("cmmcAndNist800171")
+        summaries.append(
+            "PolicyCortex maps automated cloud evidence across all 110 NIST SP 800-171 Rev. 2 requirements, "
+            "computes live SPRS readiness scores, and exports assessor-verifiable CMMC Level 1 and Level 2 packages."
+        )
+        focused["cmmcAndNist800171"] = {
+            "frameworks": [f for f in catalog["frameworks"] if "171" in f or "CMMC" in f],
+            "capabilities": [
+                "Live DoD SPRS score calculation (-203 to +110) with evidence-backed control traceability",
+                "CUI enclave boundary tracking and C3PAO assessor-ready evidence exports",
+            ],
+            "website": "https://policycortex.com/cmmc",
+        }
+
+    if any(k in q for k in ("proof", "ledger", "sha3", "verify", "state", "change", "agency", "audit", "chain")):
+        focused["matchedSections"].append("threeProofsAndLedger")
+        summaries.append(
+            "PolicyCortex chains state_capture, change_record, agency_record, and declared_gap entries into one "
+            "SHA3-256 evidence stream verified offline by a standalone Python stdlib verifier."
+        )
+        focused["threeProofsAndLedger"] = {
+            "threeProofs": catalog["threeProofs"],
+            "offlineVerifierUrl": SAMPLE_DATA["sampleVerifierUrl"],
+            "sampleLedgerSummary": SAMPLE_DATA["ledgerSummary"]["sha3Chain"],
+        }
+
+    if any(k in q for k in ("servicenow", "jira", "copilot", "ticket", "grc", "integration", "workflow")):
+        focused["matchedSections"].append("workflowIntegrations")
+        summaries.append(
+            "ServiceNow remains the customer ticketing or GRC system of record while PolicyCortex links continuous "
+            "cloud control observations, SHA3-256 evidence records, and POA&M milestones to remediation tickets."
+        )
+        focused["workflowIntegrations"] = {
+            "summary": catalog["collectorsAndExports"]["workflowIntegrations"],
+            "mcpEndpoint": "https://api.policycortex.com/mcp",
+        }
+
+    if any(k in q for k in ("collector", "aws", "azure", "govcloud", "deploy", "sovereign", "kubernetes", "k8s", "cloud")):
+        focused["matchedSections"].append("collectorsAndDeployment")
+        summaries.append(
+            "PolicyCortex runs 39 automated cloud evidence collectors (30 Azure, 9 AWS) and supports both US-hosted SaaS "
+            "and customer-operated sovereign deployment in Azure Government, AWS GovCloud (US), and Kubernetes."
+        )
+        focused["collectorsAndDeployment"] = {
+            "evidenceCollectors": catalog["collectorsAndExports"]["evidenceCollectors"],
+            "deploymentModels": catalog["deploymentModels"],
+        }
+
+    if any(k in q for k in ("framework", "fedramp", "soc", "hipaa", "iso", "cis", "caiq", "star", "ai")):
+        focused["matchedSections"].append("frameworks")
+        summaries.append("PolicyCortex covers 10 federal, defense, and commercial compliance frameworks from one unified control plane.")
+        focused["frameworks"] = catalog["frameworks"]
+        focused["trustCenter"] = "https://policycortex.com/security"
+
+    if any(k in q for k in ("marketplace", "procurement", "pricing", "price", "sam", "aeolitech", "buy", "contract")):
+        focused["matchedSections"].append("procurementAndMarketplaces")
+        summaries.append("PolicyCortex is transactable through Microsoft Commercial Marketplace, AWS Marketplace, and federal prime AEOLITECH, INC.")
+        focused["procurementAndMarketplaces"] = {
+            "microsoftMarketplace": catalog["microsoftMarketplace"],
+            "awsMarketplaceSeller": catalog["awsMarketplaceSeller"],
+            "awsMarketplaceSaasPreview": catalog["awsMarketplaceSaasPreview"],
+            "publicSectorProcurement": catalog["publicSectorProcurement"],
+            "requestEvaluation": catalog["requestEvaluation"],
+        }
+
+    if summaries:
+        focused["focusSummary"] = " ".join(summaries)
+    else:
+        focused["focusSummary"] = (
+            f"No dedicated capability section matched '{topic.strip()}'. "
+            "Call lookup_policycortex_capabilities with no topic for the full catalog or choose one of availableTopics."
+        )
+    focused["availableTopics"] = available_topics
+    focused["website"] = catalog["website"]
+    return focused
 
 
 TOOLS = [
@@ -338,7 +465,7 @@ TOOLS = [
                 },
                 "use_public_sample": {
                     "type": "boolean",
-                    "description": "Set true to verify the genesis prefix of the official PolicyCortex public sample package.",
+                    "description": "Set true to verify the complete 725-record SHA3-256 stream (state_capture, change_record, agency_record, declared_gap) of the official PolicyCortex public sample package.",
                 },
             },
         },
@@ -381,7 +508,7 @@ RESOURCES = [
     {
         "uri": "policycortex://sample-package/ledger-summary",
         "name": "PolicyCortex Public Sample SHA3-256 Ledger Metadata",
-        "description": "SHA3-256 chain summary (721 records, headDigest 9496e0defd46052a2285bfa9cdb68336eedb18f8ee6e622e8953caa690e866e9)",
+        "description": "SHA3-256 chain summary (725 records: 721 state_capture, 2 change_record, 1 agency_record, 1 declared_gap; headDigest 3334927015d97d51691805ecd8a1e0185b0f18a8f95c99205a4d763566e96ecf)",
         "mimeType": "application/json",
     },
 ]
@@ -961,11 +1088,15 @@ def run_demo() -> int:
 
     print("\n[1/3] Tool: verify_evidence_ledger (SHA3-256 Cryptographic Hash Chain)")
     print(sub)
+    cnts = ledger_res["counts"]
     print(f"  Chain Status           : {ledger_res['status']}")
-    print(f"  Verified Prefix Records: {ledger_res['recordCount']} (state_capture={ledger_res['counts']['state_capture']})")
-    print(f"  Prefix Head Digest     : {ledger_res['headDigest']}")
-    full = ledger_res["fullSamplePackageSummary"]
-    print(f"  Full ATO ZIP Records   : {full['totalRecordsInFullZip']} (Head: {full['fullPackageHeadDigest'][:24]}...)")
+    print(
+        f"  Verified Full Chain    : {ledger_res['recordCount']} records "
+        f"(state={cnts['state_capture']}, change={cnts['change_record']}, "
+        f"agency={cnts['agency_record']}, gap={cnts['declared_gap']})"
+    )
+    print(f"  Verified Head Digest   : {ledger_res['headDigest']}")
+    print(f"  Matches Published Head : {ledger_res.get('matchesPublishedHeadDigest')}")
 
     print("\n[2/3] Tool: review_poam (Active Critical Findings in Public NIST 800-53 Sample)")
     print(sub)
@@ -974,16 +1105,15 @@ def run_demo() -> int:
         f"(Active: {poam_res['statusGroups'].get('active', 0)}, Closed: {poam_res['statusGroups'].get('closed', 0)})"
     )
     print(f"  Matching Critical Open : {poam_res['matchingRecords']}\n")
-    print(f"  {'POA&M ID':<24} {'Control':<10} {'Title':<28} {'Due Date':<12}")
-    print(f"  {'-' * 22:<24} {'-' * 8:<10} {'-' * 26:<28} {'-' * 10:<12}")
+    print(f"  {'POA&M ID':<24} {'Control':<10} {'Weakness':<32} {'Due Date':<12}")
+    print(f"  {'-' * 22:<24} {'-' * 8:<10} {'-' * 30:<32} {'-' * 10:<12}")
     for row in poam_res["records"]:
         due = (row["scheduledCompletion"] or "")[:10]
-        print(f"  {row['poamId']:<24} {row['controlId']:<10} {row['controlTitle'][:27]:<28} {due:<12}")
+        print(f"  {row['poamId']:<24} {row['controlId']:<10} {row['weaknessName'][:31]:<32} {due:<12}")
 
     print("\n[3/3] Tool: lookup_policycortex_capabilities (topic='eMASS')")
     print(sub)
-    print(f"  Collectors             : {cap_res['collectorsAndExports']['evidenceCollectors']}")
-    print(f"  Frameworks Covered     : {len(cap_res['frameworks'])} (NIST 800-53, 800-171, CMMC L2, FedRAMP 20x, CAIQ v4.1, SOC 2...)")
+    print(f"  Matched Sections       : {', '.join(cap_res.get('matchedSections', []))}")
     print(f"  eMASS & RMF Summary    : {cap_res['focusSummary']}")
     print(f"\n{sep}")
     print("ALL 3 MCP TOOLS VERIFIED HEALTHY.")

@@ -3,7 +3,7 @@
   "name": "com.policycortex/evidence-review",
   "title": "PolicyCortex Evidence Review",
   "description": "Review PolicyCortex POA&M exports and verify SHA3-256 NIST 800-53, 800-171, CMMC, and eMASS chains.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "websiteUrl": "https://policycortex.com",
   "icons": [
     {

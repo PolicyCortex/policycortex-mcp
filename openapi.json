@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "PolicyCortex Evidence Review API & MCP Toolset",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "description": "Read-only compliance evidence review, NIST SP 800-53 and NIST SP 800-171 eMASS POA&M inspection, and SHA3-256 hash-chained evidence verification for Amazon Bedrock AgentCore Gateway and Model Context Protocol (MCP) clients."
   },
   "servers": [

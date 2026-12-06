@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "policycortex-mcp"
-version = "1.0.2"
+version = "1.0.3"
 description = "Read-only Model Context Protocol (MCP) server for PolicyCortex POA&M review and SHA3-256 compliance evidence verification."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -35,4 +35,4 @@ where = ["."]
 include = ["policycortex_mcp*"]
 
 [tool.setuptools.package-data]
-policycortex_mcp = ["sample_data.json"]
+policycortex_mcp = ["sample_data.json", "sample_ledger.jsonl.gz"]

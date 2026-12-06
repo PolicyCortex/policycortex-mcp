@@ -19,7 +19,7 @@
     },
     "window": {
       "start": "2026-07-24",
-      "end": "2026-11-10"
+      "end": "2026-12-06"
     },
     "verification": {
       "version": 1,
@@ -46,12 +46,12 @@
       "version": 2,
       "hashAlgorithm": "SHA3-256",
       "status": "INTACT",
-      "headDigest": "9496e0defd46052a2285bfa9cdb68336eedb18f8ee6e622e8953caa690e866e9",
-      "totalRecords": 721,
+      "headDigest": "3334927015d97d51691805ecd8a1e0185b0f18a8f95c99205a4d763566e96ecf",
+      "totalRecords": 725,
       "stateCaptureCount": 721,
-      "changeRecordCount": 0,
-      "agencyRecordCount": 0,
-      "declaredGapCount": 0,
+      "changeRecordCount": 2,
+      "agencyRecordCount": 1,
+      "declaredGapCount": 1,
       "changesWithoutObservedState": 0,
       "agencyDecisionsWithoutEnvelope": 0,
       "order": "Records are ordered by their timestamp ascending (capturedAt for state_capture, change_record and agency_record; declared_at for declared_gap), then by record_type in code-unit order (agency_record, change_record, declared_gap, state_capture), then by id in code-unit order. sequence is the 0-based position in that order.",
@@ -75,150 +75,456 @@
     "{\"id\":\"ev-nist53-pe-13-1--1\",\"record_type\":\"state_capture\",\"organizationId\":\"aa98488a-56df-457a-bb2c-e8c661543c04\",\"collectionId\":\"demo-collection-006\",\"stream\":\"state.demo-seed.demo-review-checklist\",\"controlId\":\"PE-13(1)\",\"framework\":\"NIST_800_53\",\"artifactType\":\"demo-review-checklist\",\"source\":\"demo-seed\",\"resourceId\":\"\",\"capturedAt\":\"2026-10-31T23:02:40.521Z\",\"contentHash\":\"f9a14330f4693df3d84de67fd4ea04cd8f66c2b576ee51e1ff5caaa3d2aaf2ab\",\"bodySize\":1018,\"previousDigest\":\"a16c922aac6eda4fc358ff1b601640df90df8f8ca53bff9595c25fe0ee102bef\",\"digest\":\"41780d293f725e22c10cddf9e88fef7dfcc2ef61b02d498eb0c3b448574e4abe\",\"sequence\":3}",
     "{\"id\":\"ev-nist53-ma-3-0\",\"record_type\":\"state_capture\",\"organizationId\":\"aa98488a-56df-457a-bb2c-e8c661543c04\",\"collectionId\":\"demo-collection-006\",\"stream\":\"state.demo-seed.demo-procedure-example\",\"controlId\":\"MA-3\",\"framework\":\"NIST_800_53\",\"artifactType\":\"demo-procedure-example\",\"source\":\"demo-seed\",\"resourceId\":\"\",\"capturedAt\":\"2026-11-01T02:02:40.521Z\",\"contentHash\":\"0e93fa76b723d6b085da4733c97c796cf900c3edd8bea6b3ca86d22065b1b487\",\"bodySize\":881,\"previousDigest\":\"41780d293f725e22c10cddf9e88fef7dfcc2ef61b02d498eb0c3b448574e4abe\",\"digest\":\"d31ba22b20b204c377a6305b98bf12eb93181591c9fca7db355e5af5d0bbd6cd\",\"sequence\":4}"
   ],
+  "proofShowcase": {
+    "state_capture": {
+      "id": "ev-nist53-cp-6-1--0",
+      "record_type": "state_capture",
+      "organizationId": "aa98488a-56df-457a-bb2c-e8c661543c04",
+      "collectionId": "demo-collection-006",
+      "stream": "state.demo-seed.demo-procedure-example",
+      "controlId": "CP-6(1)",
+      "framework": "NIST_800_53",
+      "artifactType": "demo-procedure-example",
+      "source": "demo-seed",
+      "resourceId": "",
+      "capturedAt": "2026-10-31T23:02:40.521Z",
+      "contentHash": "be9bbf248aed598d02c4fea98aa345b68f2b4248cd773d6132df8acd3fc72d23",
+      "bodySize": 891,
+      "previousDigest": null,
+      "digest": "5d6408bd06556fadfb05c39f601963e6ae8c6343c4bff9cf33283d80865cfcf6",
+      "sequence": 0
+    },
+    "change_record": {
+      "id": "chg-poam-demo-crit-01",
+      "record_type": "change_record",
+      "organizationId": "aa98488a-56df-457a-bb2c-e8c661543c04",
+      "collectionId": "demo-collection-006",
+      "stream": "change.remediation.si-2",
+      "controlId": "SI-2",
+      "poamId": "POA&M-DEMO-CRIT-01",
+      "framework": "NIST_800_53",
+      "source": "policycortex-remediation",
+      "resourceId": "/subscriptions/4fa411c0-3e28-5f13-a6de-ef4a5334f744/resourceGroups/rg-demo-ato-snapshot/providers/Microsoft.ContainerService/managedClusters/aks-demo-prod",
+      "capturedAt": "2026-11-14T16:42:10.000Z",
+      "beforeStateHash": "69af2c8fcfc28607a07d7bfef38be12d87f08d7a939a15df39d6d0ef30aee053",
+      "afterStateHash": "27481a68a04ac6bf6f27ea26b102cb94f085f876c083a4946991e1b51a26aa18",
+      "deltaHash": "8dfdd47d7a6f749f918134054b3df86489747ff8463fdda2a24465efe23e2676",
+      "rollbackId": "rb-img-20261114-si2",
+      "approvalActor": "security-change-board@policycortex.io",
+      "summary": "Rebuilt mission-api container base image with patched OpenSSL 3.0.15 and verified zero critical CVEs across AKS cluster.",
+      "previousDigest": "9496e0defd46052a2285bfa9cdb68336eedb18f8ee6e622e8953caa690e866e9",
+      "digest": "66471e24d94773933353dc50e6327b92bca73a21badb79ebe3e5a5f09db37dd3",
+      "sequence": 721
+    },
+    "agency_record": {
+      "id": "ag-poam-demo-high-01",
+      "record_type": "agency_record",
+      "organizationId": "aa98488a-56df-457a-bb2c-e8c661543c04",
+      "collectionId": "demo-collection-006",
+      "stream": "agency.bounded-autonomy.ac-6",
+      "controlId": "AC-6",
+      "poamId": "POA&M-DEMO-HIGH-01",
+      "framework": "NIST_800_53",
+      "source": "policycortex-autonomy-gate",
+      "resourceId": "/subscriptions/4fa411c0-3e28-5f13-a6de-ef4a5334f744/providers/Microsoft.Authorization/roleAssignments/sp-telemetry-worker",
+      "capturedAt": "2026-11-21T19:14:05.000Z",
+      "envelopeVersionDigest": "f016aac77488c6849dc7d908c78654b615ff82862db8d135e4dfdc907849e1f7",
+      "policyDecision": "APPROVED_WITH_HUMAN_GATE",
+      "beforeStateHash": "d88f4d789b6662fa104886553e546f9bec69585e5641a7caf9f7a6bd956a73bb",
+      "afterStateHash": "34095dca69bfaa8ad898359ec4564d87adf68ad5c9e09615a8465820f48ed59c",
+      "deltaHash": "cd4e8e8001836df30579baee4eb7d4fb1879c9d929917f91b90cf7cdd85a27a9",
+      "rollbackId": "rb-rbac-20261121-ac6",
+      "counterfactualDigest": "87a561bc8cc5de88ecbbcfe9683733fe92c012ab918e0d1c8d53912cef09905f",
+      "summary": "Evaluated autonomous RBAC least-privilege narrowing proposal under bounded autonomy envelope; approved by Cloud Governance Owner prior to execution.",
+      "previousDigest": "66471e24d94773933353dc50e6327b92bca73a21badb79ebe3e5a5f09db37dd3",
+      "digest": "231458172f32e02c51f6858ed829159647bf5c814be5842760167336747796de",
+      "sequence": 722
+    },
+    "declared_gap": {
+      "id": "gap-ac18-wireless-20261201",
+      "record_type": "declared_gap",
+      "organizationId": "aa98488a-56df-457a-bb2c-e8c661543c04",
+      "collectionId": "demo-collection-006",
+      "stream": "state.wireless.ac-18",
+      "controlId": "AC-18",
+      "framework": "NIST_800_53",
+      "from": "2026-11-01T00:00:00.000Z",
+      "to": "2026-12-01T00:00:00.000Z",
+      "declared_at": "2026-12-01T00:00:00.000Z",
+      "reason": "Cloud-only Azure boundary contains no enterprise wireless access points; AC-18, AC-18(1), and AC-18(3) have zero automated collector telemetry and are declared absent pending ISSO not-applicable determination.",
+      "previousDigest": "2360fee8b708ce5bb9b3ffd36a5b008615813db57d5e4bf219707736fa314459",
+      "digest": "3334927015d97d51691805ecd8a1e0185b0f18a8f95c99205a4d763566e96ecf",
+      "sequence": 724
+    }
+  },
   "poamRecords": [
     {
       "poamId": "POA&M-2026-NIST53-001",
       "controlId": "AC-8",
       "controlTitle": "System Use Notification",
-      "weaknessName": "System Use Notification control gap",
-      "severity": "critical",
+      "weaknessName": "Login banner missing on Azure Bastion and VM RDP sessions",
+      "severity": "medium",
       "status": "in_progress",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-14",
+      "scheduledCompletionDate": "2027-03-31T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-11-18",
+          "completed": true,
+          "description": "Drafted approved consent banner text and Azure Policy Guest Configuration package"
+        },
+        {
+          "date": "2027-03-15",
+          "completed": false,
+          "description": "Deploy Guest Configuration policy across Azure Bastion and all Windows VMs and re-validate"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-002",
       "controlId": "AU-5",
       "controlTitle": "Response to Audit Logging Process Failures",
-      "weaknessName": "Response to Audit Logging Process Failures control gap",
+      "weaknessName": "No alert when Log Analytics ingestion stops or hits daily cap",
       "severity": "high",
       "status": "open",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-19",
+      "scheduledCompletionDate": "2027-02-15T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-12-18",
+          "completed": false,
+          "description": "Define Log Analytics ingestion-drop and 85% daily-cap KQL alert rules in Terraform"
+        },
+        {
+          "date": "2027-02-05",
+          "completed": false,
+          "description": "Deploy alert rules to production SOC queue and validate with synthetic cap-breach test"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-003",
       "controlId": "CM-5",
       "controlTitle": "Access Restrictions for Change",
-      "weaknessName": "Access Restrictions for Change control gap",
+      "weaknessName": "Production Contributor rights held outside PIM",
       "severity": "high",
       "status": "in_progress",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-12",
+      "scheduledCompletionDate": "2027-01-29T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-11-20",
+          "completed": true,
+          "description": "Audited 7 standing Contributor assignments and onboarded production engineering group to Entra PIM"
+        },
+        {
+          "date": "2027-01-20",
+          "completed": false,
+          "description": "Convert remaining standing assignments to JIT eligible with 4-hour approval window and re-scan"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-004",
       "controlId": "CP-8(2)",
       "controlTitle": "Single Points of Failure",
-      "weaknessName": "Single Points of Failure control gap",
+      "weaknessName": "Single ExpressRoute circuit with no secondary path",
       "severity": "medium",
       "status": "open",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-22",
+      "scheduledCompletionDate": "2027-05-28T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2027-02-15",
+          "completed": false,
+          "description": "Complete diverse-carrier ExpressRoute circuit provisioning and peering turn-up"
+        },
+        {
+          "date": "2027-05-15",
+          "completed": false,
+          "description": "Execute BGP failover drill and archive evidence packet in PolicyCortex"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-005",
       "controlId": "IR-2",
       "controlTitle": "Incident Response Training",
-      "weaknessName": "Incident Response Training control gap",
-      "severity": "critical",
+      "weaknessName": "Annual IR training overdue for 6 of 14 responders",
+      "severity": "medium",
       "status": "in_progress",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-15",
+      "scheduledCompletionDate": "2027-02-26T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-11-24",
+          "completed": true,
+          "description": "Assigned role-specific IR refresher module and scheduled Q1 tabletop exercise"
+        },
+        {
+          "date": "2027-02-19",
+          "completed": false,
+          "description": "Verify 100% completion certificates for all 14 responders and attach to evidence vault"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-006",
-      "controlId": "PE-4",
-      "controlTitle": "Access Control for Transmission",
-      "weaknessName": "Access Control for Transmission control gap",
+      "controlId": "SC-8",
+      "controlTitle": "Transmission Confidentiality and Integrity",
+      "weaknessName": "TLS 1.0/1.1 still enabled on two App Service endpoints",
       "severity": "high",
       "status": "open",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-21",
+      "scheduledCompletionDate": "2027-01-22T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-12-20",
+          "completed": false,
+          "description": "Audit legacy API client TLS telemetry and notify internal service owners"
+        },
+        {
+          "date": "2027-01-15",
+          "completed": false,
+          "description": "Enforce minimumTlsVersion 1.2+ via Terraform and Azure Policy and re-scan"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-007",
       "controlId": "RA-1",
       "controlTitle": "Policy and Procedures",
-      "weaknessName": "Policy and Procedures control gap",
-      "severity": "high",
+      "weaknessName": "Risk assessment policy not reviewed in last 12 months",
+      "severity": "medium",
       "status": "in_progress",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-08",
+      "scheduledCompletionDate": "2027-03-15T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-11-28",
+          "completed": true,
+          "description": "Completed Risk Assessment Policy v2.2 draft aligned with NIST SP 800-30 Rev. 1"
+        },
+        {
+          "date": "2027-03-01",
+          "completed": false,
+          "description": "Obtain CISO and Authorizing Official signatures and publish to policy library"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-008",
       "controlId": "SC-7",
       "controlTitle": "Boundary Protection",
-      "weaknessName": "Boundary Protection control gap",
-      "severity": "medium",
+      "weaknessName": "Storage accounts holding CUI allow public network access",
+      "severity": "critical",
       "status": "open",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-11-02",
+      "scheduledCompletionDate": "2026-12-31T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-12-15",
+          "completed": false,
+          "description": "Provision Azure Private Endpoints and Private DNS zones for both CUI storage accounts"
+        },
+        {
+          "date": "2026-12-28",
+          "completed": false,
+          "description": "Set publicNetworkAccess=Disabled and verify clean SC-7 continuous boundary scan"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-009",
       "controlId": "SI-7(1)",
       "controlTitle": "Integrity Checks",
-      "weaknessName": "Integrity Checks control gap",
-      "severity": "critical",
+      "weaknessName": "No integrity verification of VM images at deployment",
+      "severity": "high",
       "status": "in_progress",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-18",
+      "scheduledCompletionDate": "2027-02-05T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-11-22",
+          "completed": true,
+          "description": "Enabled automated cryptographic image signing in Azure Compute Gallery pipeline"
+        },
+        {
+          "date": "2027-01-28",
+          "completed": false,
+          "description": "Enforce signed-image admission policy across production VMSS and VMs and re-validate"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-010",
       "controlId": "AC-6",
       "controlTitle": "Least Privilege",
-      "weaknessName": "Least Privilege control gap",
+      "weaknessName": "Service principals hold Owner at subscription scope",
       "severity": "high",
       "status": "open",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-28",
+      "scheduledCompletionDate": "2027-01-08T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-12-18",
+          "completed": false,
+          "description": "Inventory CI/CD service principal actions and author least-privilege custom roles"
+        },
+        {
+          "date": "2027-01-05",
+          "completed": false,
+          "description": "Replace subscription Owner assignments with scoped custom roles and validate pipelines"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-011",
       "controlId": "AT-2(3)",
       "controlTitle": "Social Engineering and Mining",
-      "weaknessName": "Social Engineering and Mining control gap",
-      "severity": "high",
+      "weaknessName": "Social engineering module missing from annual training",
+      "severity": "low",
       "status": "in_progress",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-09",
+      "scheduledCompletionDate": "2027-04-30T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-11-25",
+          "completed": true,
+          "description": "Selected NIST-aligned social engineering and pretexting training module"
+        },
+        {
+          "date": "2027-04-15",
+          "completed": false,
+          "description": "Complete workforce rollout and archive LMS completion report in PolicyCortex"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-012",
       "controlId": "CM-2(2)",
       "controlTitle": "Automation Support for Accuracy and Currency",
-      "weaknessName": "Automation Support for Accuracy and Currency control gap",
+      "weaknessName": "Baseline drift detection not automated for 40% of VMs",
       "severity": "medium",
       "status": "open",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-25",
+      "scheduledCompletionDate": "2027-04-15T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2027-02-01",
+          "completed": false,
+          "description": "Onboard remaining 11 VMs to Azure Automanage Machine Configuration extension"
+        },
+        {
+          "date": "2027-04-05",
+          "completed": false,
+          "description": "Confirm 100% automated daily baseline drift telemetry in PolicyCortex"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-013",
       "controlId": "CP-6(1)",
       "controlTitle": "Separation from Primary Site",
-      "weaknessName": "Separation from Primary Site control gap",
-      "severity": "critical",
+      "weaknessName": "Backup vault in same region as primary workloads",
+      "severity": "high",
       "status": "in_progress",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-16",
+      "scheduledCompletionDate": "2027-02-12T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-11-26",
+          "completed": true,
+          "description": "Provisioned geo-redundant Recovery Services Vault in paired region Central US"
+        },
+        {
+          "date": "2027-02-05",
+          "completed": false,
+          "description": "Complete backup policy migration to GRS and verify cross-region restore drill"
+        }
+      ]
     },
     {
       "poamId": "POA&M-2026-NIST53-014",
       "controlId": "IA-8(2)",
       "controlTitle": "Acceptance of External Authenticators",
-      "weaknessName": "Acceptance of External Authenticators control gap",
+      "weaknessName": "Federated IdP tokens accepted without authenticator assurance check",
       "severity": "high",
       "status": "open",
-      "scheduledCompletionDate": "2026-12-10T22:02:40.521Z"
+      "detectedDate": "2026-10-24",
+      "scheduledCompletionDate": "2027-01-30T00:00:00.000Z",
+      "actualCompletionDate": null,
+      "milestones": [
+        {
+          "date": "2026-12-22",
+          "completed": false,
+          "description": "Configure Entra ID Authentication Strengths and Cross-Tenant MFA claim enforcement"
+        },
+        {
+          "date": "2027-01-22",
+          "completed": false,
+          "description": "Validate rejection of AAL1 federated tokens and archive sign-in test logs"
+        }
+      ]
     },
     {
       "poamId": "POA&M-DEMO-CRIT-01",
-      "controlId": "SI-1",
-      "controlTitle": "Policy and Procedures",
+      "controlId": "SI-2",
+      "controlTitle": "Flaw Remediation",
       "weaknessName": "Container base image critical CVE remediation",
       "severity": "critical",
       "status": "closed",
-      "scheduledCompletionDate": null
+      "detectedDate": "2026-10-26",
+      "scheduledCompletionDate": "2026-11-25T00:00:00.000Z",
+      "actualCompletionDate": "2026-11-14T00:00:00.000Z",
+      "milestones": [
+        {
+          "date": "2026-11-04",
+          "completed": true,
+          "description": "Rebuilt container base image with patched OpenSSL 3.0.15 and verified zero critical CVEs"
+        },
+        {
+          "date": "2026-11-14",
+          "completed": true,
+          "description": "Rolled out signed digest across AKS cluster and recorded change_record chg-poam-demo-crit-01"
+        }
+      ]
     },
     {
       "poamId": "POA&M-DEMO-HIGH-01",
-      "controlId": "AC-1",
-      "controlTitle": "Policy and Procedures",
+      "controlId": "AC-6",
+      "controlTitle": "Least Privilege",
       "weaknessName": "Over-scoped service principal role assignment",
       "severity": "high",
       "status": "closed",
-      "scheduledCompletionDate": null
+      "detectedDate": "2026-10-29",
+      "scheduledCompletionDate": "2026-12-01T00:00:00.000Z",
+      "actualCompletionDate": "2026-11-21T00:00:00.000Z",
+      "milestones": [
+        {
+          "date": "2026-11-18",
+          "completed": true,
+          "description": "Evaluated bounded autonomy proposal ag-poam-demo-high-01 and received Cloud Governance approval"
+        },
+        {
+          "date": "2026-11-21",
+          "completed": true,
+          "description": "Narrowed service principal to resource-group Reader and recorded change_record chg-poam-demo-high-01"
+        }
+      ]
     }
   ]
 }
