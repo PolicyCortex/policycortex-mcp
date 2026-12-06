@@ -34,13 +34,29 @@ Connect any MCP client (Claude, ChatGPT, Microsoft 365 Copilot, Cursor, VS Code,
 }
 ```
 
-## Local Installation (stdio or HTTP)
+## Local Testing & Installation (Zero Setup, Zero Dependencies)
 
-Requires only Python 3.10+ standard library (zero external runtime dependencies):
+Requires only Python 3.10+ standard library (zero external runtime dependencies and no `pip install` or `venv` required when running from a clone):
 
 ```bash
-pip install git+https://github.com/PolicyCortex/policycortex-mcp.git
-policycortex-mcp
+git clone https://github.com/PolicyCortex/policycortex-mcp.git
+cd policycortex-mcp
+
+# 1. Run a formatted human-readable self-test of all 3 MCP tools:
+python3 -m policycortex_mcp --demo
+
+# 2. Launch the visual MCP Inspector in your browser (stdio mode):
+npx @modelcontextprotocol/inspector python3 -m policycortex_mcp
+
+# 3. Or inspect the live AWS Lambda endpoint directly in MCP Inspector:
+npx @modelcontextprotocol/inspector --transport http --server-url https://api.policycortex.com/mcp
+```
+
+Or install into a Python virtual environment:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install git+https://github.com/PolicyCortex/policycortex-mcp.git
+.venv/bin/policycortex-mcp --demo
 ```
 
 ## Read-Only Tools Exposed

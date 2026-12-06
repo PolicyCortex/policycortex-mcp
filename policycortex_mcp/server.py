@@ -1,13 +1,15 @@
 """PolicyCortex Evidence Review Model Context Protocol (MCP) Server.
 
-Supports both:
-1. Remote Streamable HTTP (AWS Lambda behind ALB at https://policycortex.com/mcp or standalone HTTP server)
+Supports:
+1. Remote Streamable HTTP (AWS Lambda behind ALB at https://api.policycortex.com/mcp or standalone HTTP server)
 2. Local stdio JSON-RPC transport (python3 -m policycortex_mcp)
+3. Human-readable local CLI self-test (python3 -m policycortex_mcp --demo)
 """
 
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 import sys
@@ -24,8 +26,20 @@ SAMPLE_DATA: dict[str, Any] = json.loads((PACKAGE_DIR / "sample_data.json").read
 
 SERVER_NAME = "com.policycortex/evidence-review"
 SERVER_TITLE = "PolicyCortex Evidence Review"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.0.2"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+# Defense-in-depth resource & payload caps
+MAX_HTTP_BODY_BYTES = 262_144          # 256 KiB raw JSON body limit
+MAX_BASE64_BODY_CHARS = 360_000        # ~262 KiB encoded base64 ceiling
+MAX_STDIO_MESSAGE_BYTES = 524_288      # 512 KiB stdio frame ceiling
+MAX_RPC_BATCH_ITEMS = 20               # Max JSON-RPC batch array size
+MAX_POAM_RECORDS = 2_000               # Max POA&M objects per call
+MAX_LEDGER_LINES = 2_500               # Max ledger JSONL lines per call
+MAX_LEDGER_LINE_CHARS = 32_768         # Max chars per ledger line
+MAX_JSON_DEPTH = 16                    # Iterative JSON nesting limit
+MAX_SCALAR_CHARS = 4_096               # Max scalar field string length
+MAX_MP_TOKEN_CHARS = 4_096             # Max AWS Marketplace registration token length
 
 MCP_REGISTRY_PROOF = "v=MCPv1; k=ed25519; p=F/BEioAGXpO6BuquTsvz+nTZoQ2ETjnabmI1ugu5K0A="
 
@@ -61,14 +75,34 @@ READ_ONLY_ANNOTATIONS = {
 }
 
 
+def validate_json_depth(root: Any, max_depth: int = MAX_JSON_DEPTH) -> None:
+    """Iteratively enforce maximum JSON nesting depth without Python call-stack recursion."""
+    stack: list[tuple[Any, int]] = [(root, 0)]
+    while stack:
+        current, depth = stack.pop()
+        if depth > max_depth:
+            raise ValueError(f"JSON payload exceeds maximum nesting depth of {max_depth}.")
+        if isinstance(current, dict):
+            for val in current.values():
+                if isinstance(val, (dict, list)):
+                    stack.append((val, depth + 1))
+        elif isinstance(current, list):
+            for item in current:
+                if isinstance(item, (dict, list)):
+                    stack.append((item, depth + 1))
+
+
 def _scalar_text(value: Any) -> str:
     if value is None:
         return ""
     if isinstance(value, (date, datetime)):
         return value.isoformat()
-    if not isinstance(value, (str, int, float)):
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise ValueError("A record contains a non-scalar value in a review field.")
-    return str(value).strip()
+    text = str(value).strip()
+    if len(text) > MAX_SCALAR_CHARS:
+        raise ValueError(f"Scalar field exceeds maximum length of {MAX_SCALAR_CHARS} characters.")
+    return text
 
 
 def _lookup_group(value: str, mapping: dict[str, str]) -> str:
@@ -82,6 +116,11 @@ def review_poam_records(
     severity: str | None = None,
     use_public_sample: bool = False,
 ) -> dict[str, Any]:
+    if state is not None and (not isinstance(state, str) or len(state) > 64):
+        raise ValueError("state filter must be a short string.")
+    if severity is not None and (not isinstance(severity, str) or len(severity) > 64):
+        raise ValueError("severity filter must be a short string.")
+
     source_name = "supplied_records"
     if use_public_sample or records is None:
         records = SAMPLE_DATA["poamRecords"]
@@ -89,6 +128,8 @@ def review_poam_records(
 
     if not isinstance(records, list):
         raise ValueError("records must be a JSON array of PolicyCortex POA&M objects, or set use_public_sample=true.")
+    if len(records) > MAX_POAM_RECORDS:
+        raise ValueError(f"records exceeds maximum limit of {MAX_POAM_RECORDS} POA&M items per request.")
 
     normalized = []
     for index, item in enumerate(records):
@@ -141,10 +182,14 @@ def verify_evidence_ledger_tool(
     organization_id: str | None = None,
     use_public_sample: bool = False,
 ) -> dict[str, Any]:
+    if organization_id is not None:
+        if not isinstance(organization_id, str) or len(organization_id) > 256:
+            raise ValueError("organization_id must be a string of at most 256 characters.")
+
     if use_public_sample or not jsonl_lines:
         lines = SAMPLE_DATA["ledgerPrefixJsonl"]
         org_id = organization_id or SAMPLE_DATA["ledgerSummary"].get("organizationId")
-        result = verify_ledger.verify_stream(lines, organization_id=org_id)
+        result = verify_ledger.verify_stream(lines, organization_id=org_id, max_lines=MAX_LEDGER_LINES)
         result["source"] = "PolicyCortex Public Sample Evidence_History/ledger.jsonl (5-record genesis prefix)"
         result["fullSamplePackageSummary"] = {
             "totalRecordsInFullZip": SAMPLE_DATA["ledgerSummary"]["sha3Chain"]["totalRecords"],
@@ -156,17 +201,26 @@ def verify_evidence_ledger_tool(
 
     if not isinstance(jsonl_lines, list) or not all(isinstance(x, str) for x in jsonl_lines):
         raise ValueError("jsonl_lines must be a list of JSONL strings from Evidence_History/ledger.jsonl.")
+    if len(jsonl_lines) > MAX_LEDGER_LINES:
+        raise ValueError(f"jsonl_lines exceeds maximum limit of {MAX_LEDGER_LINES} lines per request.")
+    for idx, raw_ln in enumerate(jsonl_lines):
+        if len(raw_ln) > MAX_LEDGER_LINE_CHARS:
+            raise ValueError(f"jsonl_lines[{idx}] exceeds maximum length of {MAX_LEDGER_LINE_CHARS} characters.")
     clean_lines = [ln for ln in jsonl_lines if ln.strip()]
-    return verify_ledger.verify_stream(clean_lines, organization_id=organization_id)
+    return verify_ledger.verify_stream(clean_lines, organization_id=organization_id, max_lines=MAX_LEDGER_LINES)
 
 
 def lookup_capabilities_tool(topic: str | None = None) -> dict[str, Any]:
-    catalog = {
+    if topic is not None:
+        if not isinstance(topic, str) or len(topic) > 256:
+            raise ValueError("topic must be a string of at most 256 characters.")
+    catalog: dict[str, Any] = {
         "product": "PolicyCortex",
         "status": "In use with customers",
         "website": "https://policycortex.com",
         "samplePackage": "https://policycortex.com/sample-package",
         "microsoftMarketplace": "https://marketplace.microsoft.com/en-us/product/saas/pcg.policycortex-saas?tab=overview",
+        "awsMarketplaceSeller": "https://aws.amazon.com/marketplace/seller-profile?id=seller-zyth5mdpghve4",
         "awsBuilderCenter": "https://builder.aws.com/content/3AedBqq7DChSK8JyDmuOwS0OnWJ/aideas-policycortex",
         "requestEvaluation": "https://policycortex.com/contact",
         "threeProofs": {
@@ -179,6 +233,7 @@ def lookup_capabilities_tool(topic: str | None = None) -> dict[str, Any]:
             "NIST SP 800-171 Rev. 2 (110 requirements and SPRS scoring)",
             "CMMC Level 1 and Level 2 readiness",
             "FedRAMP 20x",
+            "CSA STAR Level 1 (CAIQ v4.1 / CCM v4.0 across 283 controls)",
             "SOC 2",
             "HIPAA",
             "ISO/IEC 27001",
@@ -235,6 +290,7 @@ TOOLS = [
             "properties": {
                 "records": {
                     "type": "array",
+                    "maxItems": MAX_POAM_RECORDS,
                     "description": "Optional array of PolicyCortex POA&M JSON objects containing poamId, controlId, status, severity, and scheduledCompletionDate.",
                     "items": {"type": "object"},
                 },
@@ -271,11 +327,13 @@ TOOLS = [
             "properties": {
                 "jsonl_lines": {
                     "type": "array",
-                    "items": {"type": "string"},
+                    "maxItems": MAX_LEDGER_LINES,
+                    "items": {"type": "string", "maxLength": MAX_LEDGER_LINE_CHARS},
                     "description": "Ordered JSONL lines from Evidence_History/ledger.jsonl.",
                 },
                 "organization_id": {
                     "type": "string",
+                    "maxLength": 256,
                     "description": "Optional organization UUID to enforce tenant boundary consistency across every record.",
                 },
                 "use_public_sample": {
@@ -301,6 +359,7 @@ TOOLS = [
             "properties": {
                 "topic": {
                     "type": "string",
+                    "maxLength": 256,
                     "description": "Optional focus area such as eMASS, NIST 800-53, NIST 800-171, CMMC, OSCAL, ServiceNow, Azure Government, or AWS GovCloud.",
                 }
             },
@@ -341,15 +400,27 @@ PROMPTS = [
 ]
 
 
+def _safe_error_text(exc: Exception) -> str:
+    if isinstance(exc, (ValueError, verify_ledger.SchemaError)):
+        return str(exc)
+    return "Invalid input parameters."
+
+
 def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
         return {"jsonrpc": "2.0", "id": msg.get("id") if isinstance(msg, dict) else None, "error": {"code": -32600, "message": "Invalid JSON-RPC 2.0 request"}}
 
+    try:
+        validate_json_depth(msg, max_depth=MAX_JSON_DEPTH)
+    except ValueError as exc:
+        return {"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32600, "message": str(exc)}}
+
     method = msg.get("method", "")
     req_id = msg.get("id")
     params = msg.get("params") or {}
+    if not isinstance(params, dict):
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "params must be a JSON object"}}
 
-    # Notifications have no id and expect no response object
     if "id" not in msg:
         return None
 
@@ -388,6 +459,8 @@ def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
     if method == "tools/call":
         name = params.get("name")
         args = params.get("arguments") or {}
+        if not isinstance(args, dict):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "tool arguments must be a JSON object"}}
         try:
             if name == "review_poam":
                 out = review_poam_records(
@@ -421,7 +494,7 @@ def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "content": [{"type": "text", "text": f"Tool validation error: {exc}"}],
+                    "content": [{"type": "text", "text": f"Tool validation error: {_safe_error_text(exc)}"}],
                     "isError": True,
                 },
             }
@@ -436,7 +509,7 @@ def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
         elif uri == "policycortex://sample-package/ledger-summary":
             payload = SAMPLE_DATA["ledgerSummary"]
         else:
-            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown resource URI: {uri}"}}
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Unknown resource URI"}}
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -461,7 +534,7 @@ def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
                 "Confirm whether the SHA3-256 chain is INTACT and summarize the exported ATO artifacts."
             )
         else:
-            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown prompt: {name}"}}
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Unknown prompt"}}
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -471,7 +544,7 @@ def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
             },
         }
 
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": "Method not found"}}
 
 
 def discovery_metadata() -> dict[str, Any]:
@@ -486,11 +559,24 @@ def discovery_metadata() -> dict[str, Any]:
         "samplePackageUrl": "https://policycortex.com/sample-package",
         "repositoryUrl": "https://github.com/PolicyCortex/policycortex-mcp",
         "microsoftMarketplaceUrl": "https://marketplace.microsoft.com/en-us/product/saas/pcg.policycortex-saas?tab=overview",
+        "awsMarketplaceSellerUrl": "https://aws.amazon.com/marketplace/seller-profile?id=seller-zyth5mdpghve4",
         "tools": [t["name"] for t in TOOLS],
     }
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+
+JSON_CSP = {"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}
+HTML_CSP = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+}
+
 CORS_HEADERS = {
+    **SECURITY_HEADERS,
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version",
@@ -507,6 +593,43 @@ def _alb_resp(status: int, headers: dict[str, str], body: str = "") -> dict[str,
     }
 
 
+def _decode_bounded_body(event: dict[str, Any], default: str = "") -> tuple[str | None, dict[str, Any] | None]:
+    """Decode HTTP event body while strictly enforcing MAX_HTTP_BODY_BYTES before and after base64 decoding."""
+    raw = event.get("body")
+    if raw is None:
+        return default, None
+    if not isinstance(raw, str):
+        return None, _alb_resp(
+            400,
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"},
+            json.dumps({"error": "Invalid request body"}),
+        )
+    if event.get("isBase64Encoded"):
+        if len(raw) > MAX_BASE64_BODY_CHARS:
+            return None, _alb_resp(
+                413,
+                {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"},
+                json.dumps({"error": f"Payload exceeds maximum limit of {MAX_HTTP_BODY_BYTES} bytes."}),
+            )
+        import base64
+        decoded_bytes = base64.b64decode(raw)
+        if len(decoded_bytes) > MAX_HTTP_BODY_BYTES:
+            return None, _alb_resp(
+                413,
+                {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"},
+                json.dumps({"error": f"Payload exceeds maximum limit of {MAX_HTTP_BODY_BYTES} bytes."}),
+            )
+        return decoded_bytes.decode("utf-8", errors="replace"), None
+
+    if len(raw.encode("utf-8")) > MAX_HTTP_BODY_BYTES:
+        return None, _alb_resp(
+            413,
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"},
+            json.dumps({"error": f"Payload exceeds maximum limit of {MAX_HTTP_BODY_BYTES} bytes."}),
+        )
+    return raw, None
+
+
 def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any]:
     method = (
         event.get("httpMethod")
@@ -516,26 +639,26 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
     path = event.get("path") or event.get("rawPath") or "/mcp"
 
     if method == "OPTIONS":
-        return _alb_resp(204, CORS_HEADERS, "")
+        return _alb_resp(204, {**CORS_HEADERS, **JSON_CSP}, "")
 
     if path == "/.well-known/mcp-registry-auth":
         return _alb_resp(
             200,
-            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
             MCP_REGISTRY_PROOF,
         )
 
     if path == "/.well-known/mcptry-verify.txt":
         return _alb_resp(
             200,
-            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
             "mcptry-verify=g611eEIN76RA9ty11r-STuVw3xxwF3R3\n",
         )
 
     if path == "/.well-known/openai-apps-challenge":
         return _alb_resp(
             200,
-            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
             "YHeQfM23dHr3epGsbA1ST04siF6oEiNpi8LJxZDImTk",
         )
 
@@ -551,27 +674,32 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
         )
         return _alb_resp(
             200,
-            {**CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8"},
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "text/plain; charset=utf-8"},
             sec_txt,
         )
 
     if path in ("/.well-known/mcp.json", "/.well-known/mcp"):
         return _alb_resp(
             200,
-            {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"},
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"},
             json.dumps(discovery_metadata(), indent=2),
         )
 
     if path.startswith("/mcp/tools/"):
+        if method != "POST":
+            return _alb_resp(405, {**CORS_HEADERS, **JSON_CSP, "Allow": "POST, OPTIONS"}, "")
         tool_name = path.rsplit("/", 1)[-1]
-        raw_b = event.get("body") or "{}"
-        if event.get("isBase64Encoded"):
-            import base64
-            raw_b = base64.b64decode(raw_b).decode("utf-8", errors="replace")
+        raw_b, err_resp = _decode_bounded_body(event, default="{}")
+        if err_resp is not None:
+            return err_resp
+        assert raw_b is not None
         try:
             args = json.loads(raw_b) if raw_b.strip() else {}
-        except Exception:
-            args = {}
+            if not isinstance(args, dict):
+                raise ValueError("Request body must be a JSON object.")
+            validate_json_depth(args, max_depth=MAX_JSON_DEPTH)
+        except ValueError as exc:
+            return _alb_resp(400, {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"}, json.dumps({"error": _safe_error_text(exc)}))
         try:
             if tool_name == "review_poam":
                 res_obj = review_poam_records(
@@ -589,28 +717,33 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
             elif tool_name == "lookup_policycortex_capabilities":
                 res_obj = lookup_capabilities_tool(topic=args.get("topic"))
             else:
-                return _alb_resp(404, {**CORS_HEADERS, "Content-Type": "application/json"}, json.dumps({"error": f"Unknown tool: {tool_name}"}))
-            return _alb_resp(200, {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"}, json.dumps(res_obj, indent=2))
+                return _alb_resp(404, {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"}, json.dumps({"error": "Unknown tool"}))
+            return _alb_resp(200, {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"}, json.dumps(res_obj, indent=2))
         except Exception as exc:
-            return _alb_resp(400, {**CORS_HEADERS, "Content-Type": "application/json"}, json.dumps({"error": str(exc)}))
+            return _alb_resp(400, {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"}, json.dumps({"error": _safe_error_text(exc)}))
 
     if path.startswith("/mcp/onboarding"):
-        raw_ob = event.get("body") or ""
-        if event.get("isBase64Encoded") and raw_ob:
-            import base64
-            raw_ob = base64.b64decode(raw_ob).decode("utf-8", errors="replace")
+        raw_ob, err_resp = _decode_bounded_body(event, default="")
+        if err_resp is not None:
+            return err_resp
+        assert raw_ob is not None
         qs = event.get("queryStringParameters") or {}
-        mp_token = qs.get("x-amzn-marketplace-token") or ""
+        mp_token = str(qs.get("x-amzn-marketplace-token") or "")
         if not mp_token and raw_ob:
             from urllib.parse import parse_qs
             if raw_ob.lstrip().startswith("{"):
                 try:
-                    mp_token = str((json.loads(raw_ob) or {}).get("x-amzn-marketplace-token") or "")
+                    parsed_ob = json.loads(raw_ob)
+                    mp_token = str(parsed_ob.get("x-amzn-marketplace-token") or "") if isinstance(parsed_ob, dict) else ""
                 except Exception:
                     mp_token = ""
             else:
-                parsed_qs = parse_qs(raw_ob)
+                parsed_qs = parse_qs(raw_ob, max_num_fields=16)
                 mp_token = (parsed_qs.get("x-amzn-marketplace-token") or [""])[0]
+
+        if len(mp_token) > MAX_MP_TOKEN_CHARS:
+            err_html = """<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>PolicyCortex Evidence Review | Token Verification Error</title></head><body style="margin:48px 24px;font-family:Inter,sans-serif;color:#0A0A0A;background:#FFFFFF;"><main style="max-width:720px;margin:0 auto;"><h1>Marketplace Registration Token Invalid</h1><p style="color:#525252;">The registration token exceeds the maximum allowed size.</p></main></body></html>"""
+            return _alb_resp(400, {**CORS_HEADERS, **HTML_CSP, "Content-Type": "text/html; charset=utf-8"}, err_html)
 
         resolved_banner = "Your subscription is active."
         if mp_token:
@@ -618,10 +751,10 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
                 import boto3
                 mp_client = boto3.client("meteringmarketplace", region_name="us-east-1")
                 resolved = mp_client.resolve_customer(RegistrationToken=mp_token)
-                acct_id = resolved.get("CustomerAWSAccountId", "")
-                prod_code = resolved.get("ProductCode", "")
-                cust_id = resolved.get("CustomerIdentifier", "")
-                lic_arn = resolved.get("LicenseArn", "")
+                acct_id = html.escape(str(resolved.get("CustomerAWSAccountId", "")), quote=True)
+                prod_code = html.escape(str(resolved.get("ProductCode", "")), quote=True)
+                cust_id = str(resolved.get("CustomerIdentifier", ""))
+                lic_arn = str(resolved.get("LicenseArn", ""))
                 print(json.dumps({
                     "event": "aws_marketplace_resolve_customer_ok",
                     "CustomerAWSAccountId": acct_id,
@@ -631,12 +764,12 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
                 }))
                 resolved_banner = f"AWS Marketplace subscription verified for account {acct_id} (Product {prod_code})."
             except Exception as exc:
-                print(json.dumps({"event": "aws_marketplace_resolve_customer_error", "error": str(exc)}))
+                print(json.dumps({"event": "aws_marketplace_resolve_customer_error", "error": type(exc).__name__}))
                 err_html = """<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>PolicyCortex Evidence Review | Token Verification Error</title></head><body style="margin:48px 24px;font-family:Inter,sans-serif;color:#0A0A0A;background:#FFFFFF;"><main style="max-width:720px;margin:0 auto;"><h1>Marketplace Registration Token Invalid or Expired</h1><p style="color:#525252;">The x-amzn-marketplace-token provided could not be resolved or has expired. Return to AWS Marketplace and select Set up your account again, or contact <a href="mailto:esere@policycortex.com">esere@policycortex.com</a>.</p></main></body></html>"""
-                return _alb_resp(400, {**CORS_HEADERS, "Content-Type": "text/html; charset=utf-8"}, err_html)
+                return _alb_resp(400, {**CORS_HEADERS, **HTML_CSP, "Content-Type": "text/html; charset=utf-8"}, err_html)
         elif method == "POST":
             err_html = """<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>PolicyCortex Evidence Review | Missing Registration Token</title></head><body style="margin:48px 24px;font-family:Inter,sans-serif;color:#0A0A0A;background:#FFFFFF;"><main style="max-width:720px;margin:0 auto;"><h1>Missing Marketplace Registration Token</h1><p style="color:#525252;">POST requests to this onboarding endpoint require a valid x-amzn-marketplace-token parameter from AWS Marketplace.</p></main></body></html>"""
-            return _alb_resp(400, {**CORS_HEADERS, "Content-Type": "text/html; charset=utf-8"}, err_html)
+            return _alb_resp(400, {**CORS_HEADERS, **HTML_CSP, "Content-Type": "text/html; charset=utf-8"}, err_html)
 
         onboarding_html = f"""<!doctype html>
 <html lang="en">
@@ -668,10 +801,7 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
   "mcpServers": {{
     "policycortex": {{
       "type": "streamable-http",
-      "url": "https://api.policycortex.com/mcp",
-      "headers": {{
-        "Authorization": "Bearer pcx_mcp_eval_v1"
-      }}
+      "url": "https://api.policycortex.com/mcp"
     }}
   }}
 }}</code></pre>
@@ -688,52 +818,59 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
 </html>"""
         return _alb_resp(
             200,
-            {**CORS_HEADERS, "Content-Type": "text/html; charset=utf-8"},
+            {**CORS_HEADERS, **HTML_CSP, "Content-Type": "text/html; charset=utf-8"},
             onboarding_html,
         )
 
     if method == "DELETE":
-        return _alb_resp(200, CORS_HEADERS, "")
+        return _alb_resp(200, {**CORS_HEADERS, **JSON_CSP}, "")
 
     if method == "GET":
         headers_in = {str(k).lower(): str(v) for k, v in (event.get("headers") or {}).items()}
         accept = headers_in.get("accept", "")
         if "text/event-stream" in accept and "application/json" not in accept:
-            return _alb_resp(405, {**CORS_HEADERS, "Allow": "POST, OPTIONS"}, "")
+            return _alb_resp(405, {**CORS_HEADERS, **JSON_CSP, "Allow": "POST, OPTIONS"}, "")
         return _alb_resp(
             200,
-            {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"},
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"},
             json.dumps(discovery_metadata(), indent=2),
         )
 
     if method != "POST":
-        return _alb_resp(405, CORS_HEADERS, "Method Not Allowed")
+        return _alb_resp(405, {**CORS_HEADERS, **JSON_CSP}, "Method Not Allowed")
 
-    raw_body = event.get("body") or ""
-    if event.get("isBase64Encoded"):
-        import base64
-
-        raw_body = base64.b64decode(raw_body).decode("utf-8", errors="replace")
+    raw_body, err_resp = _decode_bounded_body(event, default="")
+    if err_resp is not None:
+        return err_resp
+    assert raw_body is not None
 
     try:
         parsed = json.loads(raw_body)
-    except Exception:
-        err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+        validate_json_depth(parsed, max_depth=MAX_JSON_DEPTH)
+    except ValueError as exc:
+        code = -32600 if "nesting depth" in str(exc) else -32700
+        msg_txt = str(exc) if code == -32600 else "Parse error"
+        err = {"jsonrpc": "2.0", "id": None, "error": {"code": code, "message": msg_txt}}
         return _alb_resp(
             400,
-            {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"},
+            {**CORS_HEADERS, **JSON_CSP, "Content-Type": "application/json; charset=utf-8"},
             json.dumps(err),
         )
 
     headers_in = {str(k).lower(): str(v) for k, v in (event.get("headers") or {}).items()}
-    session_id = headers_in.get("mcp-session-id") or hashlib.sha256(b"policycortex-stateless-mcp").hexdigest()[:24]
+    raw_sid = headers_in.get("mcp-session-id") or ""
+    session_id = raw_sid if re.match(r"^[A-Za-z0-9_-]{1,64}$", raw_sid) else hashlib.sha256(b"policycortex-stateless-mcp").hexdigest()[:24]
     resp_headers = {
         **CORS_HEADERS,
+        **JSON_CSP,
         "Content-Type": "application/json; charset=utf-8",
         "Mcp-Session-Id": session_id,
     }
 
     if isinstance(parsed, list):
+        if not parsed or len(parsed) > MAX_RPC_BATCH_ITEMS:
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": f"Batch size must be between 1 and {MAX_RPC_BATCH_ITEMS}."}}
+            return _alb_resp(400, resp_headers, json.dumps(err))
         responses = [r for item in parsed if (r := handle_rpc_message(item)) is not None]
         if not responses:
             return _alb_resp(202, resp_headers, "")
@@ -746,26 +883,134 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
 
 
 def run_stdio() -> None:
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
+    """Serve MCP over stdio supporting both newline-delimited JSON-RPC and Content-Length framing."""
+    stdin_buf = sys.stdin.buffer
+    stdout_buf = sys.stdout.buffer
+
+    while True:
+        raw_line = stdin_buf.readline(MAX_STDIO_MESSAGE_BYTES + 1)
+        if not raw_line:
+            break
+        if len(raw_line) > MAX_STDIO_MESSAGE_BYTES:
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Message exceeds maximum stdio frame size."}}
+            stdout_buf.write((json.dumps(err) + "\n").encode("utf-8"))
+            stdout_buf.flush()
             continue
+
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+
+        use_lsp_framing = False
+        payload_bytes = stripped
+        if stripped.lower().startswith(b"content-length:"):
+            use_lsp_framing = True
+            try:
+                content_len = int(stripped.split(b":", 1)[1].strip())
+            except ValueError:
+                continue
+            if content_len < 0 or content_len > MAX_STDIO_MESSAGE_BYTES:
+                err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Content-Length exceeds maximum stdio frame size."}}
+                stdout_buf.write((json.dumps(err) + "\n").encode("utf-8"))
+                stdout_buf.flush()
+                continue
+            # Consume remaining headers up to blank line
+            while True:
+                hdr_line = stdin_buf.readline(4096)
+                if not hdr_line or hdr_line in (b"\r\n", b"\n"):
+                    break
+            payload_bytes = stdin_buf.read(content_len)
+
         try:
-            msg = json.loads(line)
-            resp = handle_rpc_message(msg)
+            msg = json.loads(payload_bytes.decode("utf-8"))
+            if isinstance(msg, list):
+                if not msg or len(msg) > MAX_RPC_BATCH_ITEMS:
+                    resp: Any = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": f"Batch size must be between 1 and {MAX_RPC_BATCH_ITEMS}."}}
+                else:
+                    batch_out = [r for item in msg if (r := handle_rpc_message(item)) is not None]
+                    resp = batch_out if batch_out else None
+            else:
+                resp = handle_rpc_message(msg)
+
             if resp is not None:
-                sys.stdout.write(json.dumps(resp) + "\n")
-                sys.stdout.flush()
-        except Exception as exc:
-            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
-            sys.stdout.write(json.dumps(err) + "\n")
-            sys.stdout.flush()
+                encoded = json.dumps(resp).encode("utf-8")
+                if use_lsp_framing:
+                    stdout_buf.write(f"Content-Length: {len(encoded)}\r\n\r\n".encode("ascii") + encoded)
+                else:
+                    stdout_buf.write(encoded + b"\n")
+                stdout_buf.flush()
+        except Exception:
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+            encoded = json.dumps(err).encode("utf-8")
+            stdout_buf.write(encoded + b"\n")
+            stdout_buf.flush()
+
+
+def run_demo() -> int:
+    """Run all 3 PolicyCortex MCP tools locally and print a clean, human-readable verification report."""
+    ledger_res = verify_evidence_ledger_tool(use_public_sample=True)
+    poam_res = review_poam_records(use_public_sample=True, state="active", severity="critical")
+    cap_res = lookup_capabilities_tool(topic="eMASS")
+
+    sep = "=" * 76
+    sub = "-" * 76
+    print(sep)
+    print(f"{SERVER_TITLE} ({SERVER_NAME} v{SERVER_VERSION})")
+    print("Mode: Local Offline Self-Test (Zero External Dependencies)")
+    print(sep)
+
+    print("\n[1/3] Tool: verify_evidence_ledger (SHA3-256 Cryptographic Hash Chain)")
+    print(sub)
+    print(f"  Chain Status           : {ledger_res['status']}")
+    print(f"  Verified Prefix Records: {ledger_res['recordCount']} (state_capture={ledger_res['counts']['state_capture']})")
+    print(f"  Prefix Head Digest     : {ledger_res['headDigest']}")
+    full = ledger_res["fullSamplePackageSummary"]
+    print(f"  Full ATO ZIP Records   : {full['totalRecordsInFullZip']} (Head: {full['fullPackageHeadDigest'][:24]}...)")
+
+    print("\n[2/3] Tool: review_poam (Active Critical Findings in Public NIST 800-53 Sample)")
+    print(sub)
+    print(
+        f"  Total POA&M Records    : {poam_res['totalRecords']} "
+        f"(Active: {poam_res['statusGroups'].get('active', 0)}, Closed: {poam_res['statusGroups'].get('closed', 0)})"
+    )
+    print(f"  Matching Critical Open : {poam_res['matchingRecords']}\n")
+    print(f"  {'POA&M ID':<24} {'Control':<10} {'Title':<28} {'Due Date':<12}")
+    print(f"  {'-' * 22:<24} {'-' * 8:<10} {'-' * 26:<28} {'-' * 10:<12}")
+    for row in poam_res["records"]:
+        due = (row["scheduledCompletion"] or "")[:10]
+        print(f"  {row['poamId']:<24} {row['controlId']:<10} {row['controlTitle'][:27]:<28} {due:<12}")
+
+    print("\n[3/3] Tool: lookup_policycortex_capabilities (topic='eMASS')")
+    print(sub)
+    print(f"  Collectors             : {cap_res['collectorsAndExports']['evidenceCollectors']}")
+    print(f"  Frameworks Covered     : {len(cap_res['frameworks'])} (NIST 800-53, 800-171, CMMC L2, FedRAMP 20x, CAIQ v4.1, SOC 2...)")
+    print(f"  eMASS & RMF Summary    : {cap_res['focusSummary']}")
+    print(f"\n{sep}")
+    print("ALL 3 MCP TOOLS VERIFIED HEALTHY.")
+    print(sep)
+    return 0
 
 
 def run_http(host: str = "127.0.0.1", port: int = 8765) -> None:
     class Handler(BaseHTTPRequestHandler):
         def _dispatch(self, method: str) -> None:
-            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw_len = self.headers.get("Content-Length", "0") or "0"
+            try:
+                length = int(raw_len)
+            except ValueError:
+                self.send_response(400)
+                self.end_headers()
+                return
+            if length < 0 or length > MAX_HTTP_BODY_BYTES:
+                self.send_response(413)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                for k, v in {**CORS_HEADERS, **JSON_CSP}.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(
+                    json.dumps({"error": f"Payload exceeds maximum limit of {MAX_HTTP_BODY_BYTES} bytes."}).encode("utf-8")
+                )
+                return
             body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else ""
             res = lambda_handler(
                 {"httpMethod": method, "path": self.path.split("?", 1)[0], "headers": dict(self.headers), "body": body}

@@ -1,0 +1,154 @@
+"""Comprehensive functional & defense-in-depth security test suite for policycortex-mcp."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import subprocess
+import sys
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from policycortex_mcp import server, verify_ledger  # noqa: E402
+
+
+class PolicyCortexMcpSecurityAndFunctionalTests(unittest.TestCase):
+    def test_zero_pythonpath_stdio_execution_matches_mcp_inspector(self) -> None:
+        """MCP Inspector strips PYTHONPATH; verify python3 -m policycortex_mcp works with minimal env."""
+        minimal_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", "/tmp")}
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "policycortex_mcp"],
+            cwd=str(REPO_ROOT),
+            env=minimal_env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        assert proc.stdin is not None and proc.stdout is not None
+        init_req = json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "inspector", "version": "2.13"}},
+        }) + "\n"
+        proc.stdin.write(init_req.encode("utf-8"))
+        proc.stdin.flush()
+        resp_line = proc.stdout.readline().decode("utf-8")
+        proc.stdin.close()
+        proc.stdout.close()
+        if proc.stderr is not None:
+            proc.stderr.close()
+        proc.wait(timeout=5)
+        parsed = json.loads(resp_line)
+        self.assertEqual(parsed["result"]["serverInfo"]["version"], "1.0.2")
+        self.assertEqual(proc.returncode, 0)
+
+    def test_lsp_content_length_stdio_framing(self) -> None:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "policycortex_mcp"],
+            cwd=str(REPO_ROOT),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+        assert proc.stdin is not None and proc.stdout is not None
+        body = json.dumps({"jsonrpc": "2.0", "id": 7, "method": "ping", "params": {}}).encode("utf-8")
+        frame = f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body
+        proc.stdin.write(frame)
+        proc.stdin.flush()
+        hdr = proc.stdout.readline().decode("ascii")
+        self.assertTrue(hdr.startswith("Content-Length:"))
+        out_len = int(hdr.split(":", 1)[1].strip())
+        blank = proc.stdout.readline()
+        self.assertIn(blank, (b"\r\n", b"\n"))
+        out_body = json.loads(proc.stdout.read(out_len).decode("utf-8"))
+        self.assertEqual(out_body["id"], 7)
+        proc.stdin.close()
+        proc.stdout.close()
+        proc.wait(timeout=5)
+
+    def test_demo_cli_output_is_clean_and_human_readable(self) -> None:
+        res = subprocess.run(
+            [sys.executable, "-m", "policycortex_mcp", "--demo"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(res.returncode, 0)
+        self.assertIn("ALL 3 MCP TOOLS VERIFIED HEALTHY.", res.stdout)
+        self.assertIn("POA&M-2026-NIST53-001", res.stdout)
+        self.assertIn("INTACT", res.stdout)
+
+    def test_http_oversized_body_rejected_413_raw_and_base64(self) -> None:
+        huge = "x" * (server.MAX_HTTP_BODY_BYTES + 100)
+        r1 = server.lambda_handler({"httpMethod": "POST", "path": "/mcp", "body": huge})
+        self.assertEqual(r1["statusCode"], 413)
+
+        b64_huge = base64.b64encode(huge.encode("utf-8")).decode("ascii")
+        r2 = server.lambda_handler({"httpMethod": "POST", "path": "/mcp", "isBase64Encoded": True, "body": b64_huge})
+        self.assertEqual(r2["statusCode"], 413)
+
+    def test_deeply_nested_json_rejected_without_recursion_error(self) -> None:
+        nested: dict | list = "leaf"
+        for _ in range(40):
+            nested = [nested]
+        resp = server.lambda_handler({
+            "httpMethod": "POST",
+            "path": "/mcp",
+            "body": json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "review_poam", "arguments": {"extra": nested}}}),
+        })
+        self.assertEqual(resp["statusCode"], 400)
+        self.assertIn("nesting depth", resp["body"])
+
+        # Also test verify_ledger.canonical directly
+        with self.assertRaises(verify_ledger.SchemaError):
+            verify_ledger.canonical(nested)
+
+    def test_poam_and_ledger_record_caps_enforced(self) -> None:
+        too_many_poam = [{"poamId": f"P-{i}", "controlId": "AC-2"} for i in range(server.MAX_POAM_RECORDS + 1)]
+        with self.assertRaises(ValueError):
+            server.review_poam_records(records=too_many_poam)
+
+        too_many_lines = ["{}" for _ in range(server.MAX_LEDGER_LINES + 1)]
+        with self.assertRaises(ValueError):
+            server.verify_evidence_ledger_tool(jsonl_lines=too_many_lines)
+
+    def test_rpc_batch_size_cap_enforced(self) -> None:
+        batch = [{"jsonrpc": "2.0", "id": i, "method": "ping"} for i in range(server.MAX_RPC_BATCH_ITEMS + 1)]
+        resp = server.lambda_handler({"httpMethod": "POST", "path": "/mcp", "body": json.dumps(batch)})
+        self.assertEqual(resp["statusCode"], 400)
+        self.assertIn("Batch size", resp["body"])
+
+    def test_onboarding_html_escapes_resolve_customer_and_sets_csp(self) -> None:
+        fake_boto3 = types.ModuleType("boto3")
+        fake_client = mock.MagicMock()
+        fake_client.resolve_customer.return_value = {
+            "CustomerAWSAccountId": "<script>alert(1)</script>",
+            "ProductCode": 'prod"><img src=x onerror=alert(2)>',
+            "CustomerIdentifier": "cust-123",
+            "LicenseArn": "arn:aws:license",
+        }
+        fake_boto3.client = mock.MagicMock(return_value=fake_client)  # type: ignore[attr-defined]
+        with mock.patch.dict(sys.modules, {"boto3": fake_boto3}):
+            resp = server.lambda_handler({
+                "httpMethod": "POST",
+                "path": "/mcp/onboarding",
+                "body": "x-amzn-marketplace-token=testtoken123",
+            })
+        self.assertEqual(resp["statusCode"], 200)
+        self.assertNotIn("<script>alert(1)</script>", resp["body"])
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", resp["body"])
+        self.assertIn("Content-Security-Policy", resp["headers"])
+        self.assertEqual(resp["headers"]["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(resp["headers"]["X-Frame-Options"], "DENY")
+
+
+if __name__ == "__main__":
+    unittest.main()

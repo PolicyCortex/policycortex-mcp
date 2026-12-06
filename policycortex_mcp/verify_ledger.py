@@ -34,6 +34,9 @@ import re
 import sys
 
 RECORD_TYPES = ("state_capture", "change_record", "declared_gap", "agency_record")
+MAX_JSON_DEPTH = 16
+MAX_STREAM_LINES = 2500
+MAX_LINE_CHARS = 32768
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 INDEX_KEY = re.compile(r"^(0|[1-9][0-9]*)$")
 TIMESTAMP = re.compile(
@@ -71,7 +74,9 @@ def js_key_order(keys):
     return index + rest
 
 
-def canonical(value):
+def canonical(value, depth=0):
+    if depth > MAX_JSON_DEPTH:
+        raise SchemaError("JSON nesting exceeds maximum allowed depth of " + str(MAX_JSON_DEPTH))
     if isinstance(value, RawNumber):
         return str(value)
     if value is None:
@@ -83,9 +88,9 @@ def canonical(value):
     if isinstance(value, str):
         return js_string(value)
     if isinstance(value, list):
-        return "[" + ",".join(canonical(item) for item in value) + "]"
+        return "[" + ",".join(canonical(item, depth + 1) for item in value) + "]"
     if isinstance(value, dict):
-        return "{" + ",".join(js_string(k) + ":" + canonical(value[k]) for k in js_key_order(value.keys())) + "}"
+        return "{" + ",".join(js_string(k) + ":" + canonical(value[k], depth + 1) for k in js_key_order(value.keys())) + "}"
     raise SchemaError("value is not JSON")
 
 
@@ -172,10 +177,15 @@ def validate_schema(record):
         timestamp_key(record.get("capturedAt"), "capturedAt")
 
 
-def verify_stream(lines, organization_id=None):
+def verify_stream(lines, organization_id=None, max_lines=MAX_STREAM_LINES):
+    if max_lines is not None and len(lines) > max_lines:
+        raise ValueError("Stream exceeds maximum online verification limit of " + str(max_lines) + " lines.")
     counts = dict((kind, 0) for kind in RECORD_TYPES)
     previous = None
     for index, line in enumerate(lines):
+        if len(line) > MAX_LINE_CHARS:
+            return {"status": "BROKEN", "firstBrokenSequence": index, "brokenRecordId": "line-" + str(index),
+                    "reason": "Stream line " + str(index) + " exceeds maximum allowed length of " + str(MAX_LINE_CHARS) + " characters", "counts": counts}
         record_id = "line-" + str(index)
         try:
             record = parse_line(line)
@@ -329,7 +339,7 @@ def main(argv):
         print("Cannot read " + stream_path + ": " + str(error))
         return 2
 
-    result = verify_stream(lines, organization_id)
+    result = verify_stream(lines, organization_id, max_lines=None)
     counts = result["counts"]
     print("PolicyCortex evidence stream verification (SHA3-256)")
     print("stream: " + stream_path)
