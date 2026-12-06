@@ -532,6 +532,93 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
             json.dumps(discovery_metadata(), indent=2),
         )
 
+    if path.startswith("/mcp/tools/"):
+        tool_name = path.rsplit("/", 1)[-1]
+        raw_b = event.get("body") or "{}"
+        if event.get("isBase64Encoded"):
+            import base64
+            raw_b = base64.b64decode(raw_b).decode("utf-8", errors="replace")
+        try:
+            args = json.loads(raw_b) if raw_b.strip() else {}
+        except Exception:
+            args = {}
+        try:
+            if tool_name == "review_poam":
+                res_obj = review_poam_records(
+                    records=args.get("records"),
+                    state=args.get("state"),
+                    severity=args.get("severity"),
+                    use_public_sample=bool(args.get("use_public_sample", True if not args.get("records") else False)),
+                )
+            elif tool_name == "verify_evidence_ledger":
+                res_obj = verify_evidence_ledger_tool(
+                    jsonl_lines=args.get("jsonl_lines"),
+                    organization_id=args.get("organization_id"),
+                    use_public_sample=bool(args.get("use_public_sample", True if not args.get("jsonl_lines") else False)),
+                )
+            elif tool_name == "lookup_policycortex_capabilities":
+                res_obj = lookup_capabilities_tool(topic=args.get("topic"))
+            else:
+                return _alb_resp(404, {**CORS_HEADERS, "Content-Type": "application/json"}, json.dumps({"error": f"Unknown tool: {tool_name}"}))
+            return _alb_resp(200, {**CORS_HEADERS, "Content-Type": "application/json; charset=utf-8"}, json.dumps(res_obj, indent=2))
+        except Exception as exc:
+            return _alb_resp(400, {**CORS_HEADERS, "Content-Type": "application/json"}, json.dumps({"error": str(exc)}))
+
+    if path.startswith("/mcp/onboarding"):
+        onboarding_html = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PolicyCortex Evidence Review | MCP Onboarding</title>
+  <style>
+    body { margin: 0; padding: 48px 24px; background: #FFFFFF; color: #0A0A0A; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.6; }
+    main { max-width: 760px; margin: 0 auto; }
+    h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }
+    p.sub { color: #525252; margin: 0 0 28px; font-size: 16px; }
+    hr { border: 0; border-top: 1px solid #E5E5E5; margin: 28px 0; }
+    h2 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
+    pre { background: #111111; color: #F5F5F5; padding: 16px 20px; border-radius: 4px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    ul { padding-left: 20px; color: #404040; }
+    a { color: #0A0A0A; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>PolicyCortex Evidence Review</h1>
+    <p class="sub">AWS Marketplace &amp; Amazon Bedrock AgentCore MCP Onboarding</p>
+    <hr />
+    <h2>1. Live Streamable HTTP MCP Endpoint</h2>
+    <p>Your subscription is active. Connect Amazon Bedrock AgentCore Gateway, Claude, ChatGPT, Cursor, or any MCP client to:</p>
+    <pre><code>{
+  "mcpServers": {
+    "policycortex": {
+      "type": "streamable-http",
+      "url": "https://api.policycortex.com/mcp",
+      "headers": {
+        "Authorization": "Bearer pcx_mcp_eval_v1"
+      }
+    }
+  }
+}</code></pre>
+    <h2>2. Included Read-Only Compliance Tools</h2>
+    <ul>
+      <li><strong>review_poam</strong>: Inspect NIST SP 800-53 and NIST SP 800-171 Plan of Action and Milestones (POA&amp;M) exports or set <code>use_public_sample: true</code>.</li>
+      <li><strong>verify_evidence_ledger</strong>: Recompute SHA3-256 hash-chained compliance evidence streams (Proof of State, Proof of Change, Proof of Agency) offline.</li>
+      <li><strong>lookup_policycortex_capabilities</strong>: Query 39 automated AWS and Azure evidence collectors, NIST OSCAL 1.1.2, and bidirectional eMASS synchronization.</li>
+    </ul>
+    <hr />
+    <p>Resources: <a href="https://policycortex.com/sample-package">Public Sample ATO &amp; POA&amp;M Package</a> | <a href="https://github.com/PolicyCortex/policycortex-mcp">Documentation</a> | <a href="https://policycortex.com/contact">Enterprise &amp; Customer-Operated Access</a></p>
+  </main>
+</body>
+</html>"""
+        return _alb_resp(
+            200,
+            {**CORS_HEADERS, "Content-Type": "text/html; charset=utf-8"},
+            onboarding_html,
+        )
+
     if method == "DELETE":
         return _alb_resp(200, CORS_HEADERS, "")
 

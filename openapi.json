@@ -1,0 +1,166 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PolicyCortex Evidence Review API & MCP Toolset",
+    "version": "1.0.0",
+    "description": "Read-only compliance evidence review, NIST SP 800-53 and NIST SP 800-171 eMASS POA&M inspection, and SHA3-256 hash-chained evidence verification for Amazon Bedrock AgentCore Gateway and Model Context Protocol (MCP) clients."
+  },
+  "servers": [
+    {
+      "url": "https://api.policycortex.com",
+      "description": "PolicyCortex Production API & MCP Endpoint"
+    }
+  ],
+  "security": [
+    {
+      "ApiKeyAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Bearer evaluation or organization API token obtained via https://api.policycortex.com/mcp/onboarding"
+      }
+    }
+  },
+  "paths": {
+    "/mcp/tools/review_poam": {
+      "post": {
+        "operationId": "reviewPoam",
+        "summary": "Review PolicyCortex POA&M Export",
+        "description": "Inspect open, closed, pending-review, and risk-accepted findings in a PolicyCortex Plan of Action and Milestones (POA&M) JSON array or evaluate the public NIST SP 800-53 Moderate sample package.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "records": {
+                    "type": "array",
+                    "description": "Optional array of POA&M JSON records.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": ["active", "closed", "pending_review", "risk_accepted", "unclassified"],
+                    "description": "Optional status filter."
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": ["critical", "high", "medium", "low", "informational", "unclassified"],
+                    "description": "Optional severity tier filter."
+                  },
+                  "use_public_sample": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Evaluate the official 16-record PolicyCortex NIST SP 800-53 Moderate public sample POA&M."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "POA&M review counts and matching finding records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp/tools/verify_evidence_ledger": {
+      "post": {
+        "operationId": "verifyEvidenceLedger",
+        "summary": "Verify SHA3-256 Compliance Evidence Ledger Stream",
+        "description": "Recompute and verify a PolicyCortex SHA3-256 hash-chained compliance evidence stream (Proof of State, Proof of Change, Proof of Agency) or verify the public sample chain.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "jsonl_lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Ordered JSONL lines from Evidence_History/ledger.jsonl."
+                  },
+                  "organization_id": {
+                    "type": "string",
+                    "description": "Optional organization UUID boundary check."
+                  },
+                  "use_public_sample": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Verify the official PolicyCortex public sample SHA3-256 evidence chain."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cryptographic verification verdict and head digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp/tools/lookup_policycortex_capabilities": {
+      "post": {
+        "operationId": "lookupPolicycortexCapabilities",
+        "summary": "Lookup PolicyCortex Compliance and Cloud Collector Coverage",
+        "description": "Query verified PolicyCortex framework coverage (NIST SP 800-53, NIST SP 800-171, CMMC, SOC 2, HIPAA, ISO 27001), 39 automated AWS and Azure evidence collectors, OSCAL 1.1.2, and eMASS synchronization.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "topic": {
+                    "type": "string",
+                    "description": "Optional focus topic such as eMASS, NIST 800-53, NIST 800-171, CMMC, OSCAL, ServiceNow, or AWS GovCloud."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified platform capability catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
