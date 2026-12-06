@@ -565,23 +565,66 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
             return _alb_resp(400, {**CORS_HEADERS, "Content-Type": "application/json"}, json.dumps({"error": str(exc)}))
 
     if path.startswith("/mcp/onboarding"):
-        onboarding_html = """<!doctype html>
+        raw_ob = event.get("body") or ""
+        if event.get("isBase64Encoded") and raw_ob:
+            import base64
+            raw_ob = base64.b64decode(raw_ob).decode("utf-8", errors="replace")
+        qs = event.get("queryStringParameters") or {}
+        mp_token = qs.get("x-amzn-marketplace-token") or ""
+        if not mp_token and raw_ob:
+            from urllib.parse import parse_qs
+            if raw_ob.lstrip().startswith("{"):
+                try:
+                    mp_token = str((json.loads(raw_ob) or {}).get("x-amzn-marketplace-token") or "")
+                except Exception:
+                    mp_token = ""
+            else:
+                parsed_qs = parse_qs(raw_ob)
+                mp_token = (parsed_qs.get("x-amzn-marketplace-token") or [""])[0]
+
+        resolved_banner = "Your subscription is active."
+        if mp_token:
+            try:
+                import boto3
+                mp_client = boto3.client("meteringmarketplace", region_name="us-east-1")
+                resolved = mp_client.resolve_customer(RegistrationToken=mp_token)
+                acct_id = resolved.get("CustomerAWSAccountId", "")
+                prod_code = resolved.get("ProductCode", "")
+                cust_id = resolved.get("CustomerIdentifier", "")
+                lic_arn = resolved.get("LicenseArn", "")
+                print(json.dumps({
+                    "event": "aws_marketplace_resolve_customer_ok",
+                    "CustomerAWSAccountId": acct_id,
+                    "CustomerIdentifier": cust_id,
+                    "ProductCode": prod_code,
+                    "LicenseArn": lic_arn,
+                }))
+                resolved_banner = f"AWS Marketplace subscription verified for account {acct_id} (Product {prod_code})."
+            except Exception as exc:
+                print(json.dumps({"event": "aws_marketplace_resolve_customer_error", "error": str(exc)}))
+                err_html = """<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>PolicyCortex Evidence Review | Token Verification Error</title></head><body style="margin:48px 24px;font-family:Inter,sans-serif;color:#0A0A0A;background:#FFFFFF;"><main style="max-width:720px;margin:0 auto;"><h1>Marketplace Registration Token Invalid or Expired</h1><p style="color:#525252;">The x-amzn-marketplace-token provided could not be resolved or has expired. Return to AWS Marketplace and select Set up your account again, or contact <a href="mailto:esere@policycortex.com">esere@policycortex.com</a>.</p></main></body></html>"""
+                return _alb_resp(400, {**CORS_HEADERS, "Content-Type": "text/html; charset=utf-8"}, err_html)
+        elif method == "POST":
+            err_html = """<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>PolicyCortex Evidence Review | Missing Registration Token</title></head><body style="margin:48px 24px;font-family:Inter,sans-serif;color:#0A0A0A;background:#FFFFFF;"><main style="max-width:720px;margin:0 auto;"><h1>Missing Marketplace Registration Token</h1><p style="color:#525252;">POST requests to this onboarding endpoint require a valid x-amzn-marketplace-token parameter from AWS Marketplace.</p></main></body></html>"""
+            return _alb_resp(400, {**CORS_HEADERS, "Content-Type": "text/html; charset=utf-8"}, err_html)
+
+        onboarding_html = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PolicyCortex Evidence Review | MCP Onboarding</title>
   <style>
-    body { margin: 0; padding: 48px 24px; background: #FFFFFF; color: #0A0A0A; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.6; }
-    main { max-width: 760px; margin: 0 auto; }
-    h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }
-    p.sub { color: #525252; margin: 0 0 28px; font-size: 16px; }
-    hr { border: 0; border-top: 1px solid #E5E5E5; margin: 28px 0; }
-    h2 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
-    pre { background: #111111; color: #F5F5F5; padding: 16px 20px; border-radius: 4px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    ul { padding-left: 20px; color: #404040; }
-    a { color: #0A0A0A; text-decoration: underline; }
+    body {{ margin: 0; padding: 48px 24px; background: #FFFFFF; color: #0A0A0A; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.6; }}
+    main {{ max-width: 760px; margin: 0 auto; }}
+    h1 {{ font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }}
+    p.sub {{ color: #525252; margin: 0 0 28px; font-size: 16px; }}
+    hr {{ border: 0; border-top: 1px solid #E5E5E5; margin: 28px 0; }}
+    h2 {{ font-size: 18px; font-weight: 600; margin: 0 0 12px; }}
+    pre {{ background: #111111; color: #F5F5F5; padding: 16px 20px; border-radius: 4px; overflow-x: auto; font-size: 13px; line-height: 1.5; }}
+    code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }}
+    ul {{ padding-left: 20px; color: #404040; }}
+    a {{ color: #0A0A0A; text-decoration: underline; }}
   </style>
 </head>
 <body>
@@ -590,18 +633,18 @@ def lambda_handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any
     <p class="sub">AWS Marketplace &amp; Amazon Bedrock AgentCore MCP Onboarding</p>
     <hr />
     <h2>1. Live Streamable HTTP MCP Endpoint</h2>
-    <p>Your subscription is active. Connect Amazon Bedrock AgentCore Gateway, Claude, ChatGPT, Cursor, or any MCP client to:</p>
-    <pre><code>{
-  "mcpServers": {
-    "policycortex": {
+    <p>{resolved_banner} Connect Amazon Bedrock AgentCore Gateway, Claude, ChatGPT, Cursor, or any MCP client to:</p>
+    <pre><code>{{
+  "mcpServers": {{
+    "policycortex": {{
       "type": "streamable-http",
       "url": "https://api.policycortex.com/mcp",
-      "headers": {
+      "headers": {{
         "Authorization": "Bearer pcx_mcp_eval_v1"
-      }
-    }
-  }
-}</code></pre>
+      }}
+    }}
+  }}
+}}</code></pre>
     <h2>2. Included Read-Only Compliance Tools</h2>
     <ul>
       <li><strong>review_poam</strong>: Inspect NIST SP 800-53 and NIST SP 800-171 Plan of Action and Milestones (POA&amp;M) exports or set <code>use_public_sample: true</code>.</li>
