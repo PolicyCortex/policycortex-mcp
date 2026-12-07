@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "policycortex-evidence-review": {
+      "type": "http",
+      "url": "https://api.policycortex.com/mcp"
+    }
+  }
+}

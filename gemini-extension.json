@@ -1,0 +1,10 @@
+{
+  "name": "policycortex-evidence-review",
+  "version": "1.0.4",
+  "description": "Read-only Model Context Protocol (MCP) server for PolicyCortex POA&M review and SHA3-256 NIST SP 800-53, NIST SP 800-171, FedRAMP, CMMC, and eMASS evidence verification.",
+  "mcpServers": {
+    "policycortex-evidence-review": {
+      "httpUrl": "https://api.policycortex.com/mcp"
+    }
+  }
+}
