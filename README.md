@@ -3,6 +3,8 @@
 [![PolicyCortex Evidence Review MCP server](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp/badges/score.svg)](https://glama.ai/mcp/servers/PolicyCortex/policycortex-mcp)
 [![PolicyCortex Evidence Review MCP connector](https://glama.ai/mcp/connectors/com.policycortex/evidence-review/badges/score.svg)](https://glama.ai/mcp/connectors/com.policycortex/evidence-review)
 [![mcptry](https://mcptry.com/badge/com.policycortex/evidence-review)](https://mcptry.com/servers/com.policycortex/evidence-review)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17616/badge)](https://www.bestpractices.dev/projects/17616)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24911850.svg)](https://doi.org/10.5281/zenodo.24911850)
 
 Official read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for [PolicyCortex](https://policycortex.com), the cloud governance, Continuous ATO, Enterprise GRC, FinOps, and AI governance platform.
 
@@ -88,6 +90,9 @@ All tools carry strict MCP safety annotations (`readOnlyHint: true`, `destructiv
 - **LinkedIn (PolicyCortex):** [https://www.linkedin.com/company/policy-cortex/](https://www.linkedin.com/company/policy-cortex/)
 - **YouTube (@PolicyCortex):** [https://www.youtube.com/@PolicyCortex](https://www.youtube.com/@PolicyCortex)
 - **GitHub Organization:** [https://github.com/PolicyCortex](https://github.com/PolicyCortex)
+- **Maintainer (Leonard Esere):** [GitHub (@NijTeck)](https://github.com/NijTeck) | [LinkedIn](https://www.linkedin.com/in/leonardesere/) | [YouTube (@leonardesere)](https://www.youtube.com/@leonardesere) | [DEV Community](https://dev.to/leonardesere)
+- **CERN Zenodo Specification & Corpus (DOI):** [https://doi.org/10.5281/zenodo.24911850](https://doi.org/10.5281/zenodo.24911850)
+- **OpenSSF Best Practices (100% Passing):** [https://www.bestpractices.dev/en/projects/17616](https://www.bestpractices.dev/en/projects/17616)
 - **Crunchbase Profile:** [https://www.crunchbase.com/organization/policycortex](https://www.crunchbase.com/organization/policycortex)
 - **Product Hunt:** [https://www.producthunt.com/products/policycortex](https://www.producthunt.com/products/policycortex)
 - **AWS Builder Center Write-Up:** [PolicyCortex on AWS Builder Center](https://builder.aws.com/content/3AedBqq7DChSK8JyDmuOwS0OnWJ/aideas-policycortex)
