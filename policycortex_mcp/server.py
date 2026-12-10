@@ -695,6 +695,7 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
 }
 
 JSON_CSP = {"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}

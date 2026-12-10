@@ -194,6 +194,13 @@ class PolicyCortexMcpSecurityAndFunctionalTests(unittest.TestCase):
         self.assertIn("Content-Security-Policy", resp["headers"])
         self.assertEqual(resp["headers"]["X-Content-Type-Options"], "nosniff")
         self.assertEqual(resp["headers"]["X-Frame-Options"], "DENY")
+        self.assertEqual(resp["headers"]["X-Robots-Tag"], "noindex, nofollow")
+
+    def test_mcp_and_well_known_emit_x_robots_tag_noindex(self) -> None:
+        for path in ("/mcp", "/mcp/.well-known/glama.json"):
+            resp = server.lambda_handler({"httpMethod": "GET", "path": path})
+            self.assertEqual(resp["statusCode"], 200)
+            self.assertEqual(resp["headers"]["X-Robots-Tag"], "noindex, nofollow")
 
 
 if __name__ == "__main__":
